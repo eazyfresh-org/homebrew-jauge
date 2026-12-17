@@ -1,6 +1,15 @@
 # Jauge Conso
 
+[![Version](https://img.shields.io/github/v/release/eazyfresh-org/homebrew-jauge?label=version&style=flat-square)](https://github.com/eazyfresh-org/homebrew-jauge/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/eazyfresh-org/homebrew-jauge/ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/eazyfresh-org/homebrew-jauge/actions/workflows/ci.yml)
+[![Licence MIT](https://img.shields.io/badge/licence-MIT-yellow?style=flat-square)](LICENSE)
+[![macOS 13+](https://img.shields.io/badge/macOS-13+-blue?style=flat-square)](#installer)
+
 Ta consommation Claude dans la barre des menus du Mac : session de 5 h, limites hebdomadaires, projection et alertes à 80 % et 95 %. Outil non officiel, sans lien avec Anthropic.
+
+<p align="center">
+  <img src="assets/widget.png" alt="Widget flottant de Jauge Conso" width="414">
+</p>
 
 ## Installer
 
@@ -37,10 +46,13 @@ Toutes les 5 minutes, l'app lance `claude -p "/usage"` sur ton Mac et lit le ré
 ```bash
 scripts/build.sh                  # compile et lance les tests dans build/
 build/JaugeConso --print          # lit ta consommation une fois
+scripts/dev.sh                    # remplace l'app en cours par celle de build/
 scripts/release.sh 1.2.0          # publie une version
 ```
 
 Pour publier : décris la version dans `CHANGELOG.md` sous un titre `## 1.2.0`, commite, puis lance `scripts/release.sh`. Le tag déclenche un test d'installation complet sur GitHub, qui crée la release s'il réussit. C'est cette release qui prévient les utilisateurs.
+
+Chaque push sur `main` et chaque pull request passent par la CI : compilation et tests sur macOS, SwiftLint, vérification de la formule, ShellCheck sur les scripts et [zizmor](https://docs.zizmor.sh) sur les workflows. Les failles se signalent en privé, voir [SECURITY.md](SECURITY.md).
 
 ## Licence
 
