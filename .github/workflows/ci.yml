@@ -20,6 +20,14 @@ jobs:
           persist-credentials: false
       - run: scripts/check-version.sh
       - run: scripts/build.sh
+      # Homebrew compile avec les Command Line Tools, sans Xcode : on refait la compilation dans ces conditions.
+      - name: Compiler avec les Command Line Tools, comme Homebrew
+        run: |
+          if [ -d /Library/Developer/CommandLineTools/usr/bin ]; then
+            DEVELOPER_DIR=/Library/Developer/CommandLineTools scripts/build.sh
+          else
+            echo "::warning::Command Line Tools absents de cette machine : vérification sautée."
+          fi
       - name: SwiftLint
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
