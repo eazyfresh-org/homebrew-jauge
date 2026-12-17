@@ -136,8 +136,8 @@ func pace(_ l: Limit, now: Date) -> Pace {
 
 // MARK: - Lecture via Claude Code
 
-// Commande locale : aucun appel de modèle, et l'app ne lit jamais le jeton de connexion.
-let usageCommand = #"""
+// Commandes locales : aucun appel de modèle, et l'app ne lit jamais le jeton de connexion.
+let findClaude = #"""
 C=""
 for p in "$HOME/.local/bin/claude" /opt/homebrew/bin/claude /usr/local/bin/claude "$HOME/.claude/local/claude"; do
   [ -x "$p" ] && C="$p" && break
@@ -146,25 +146,53 @@ done
 [ -x "$C" ] || { echo NOCLI; exit 0; }
 export PATH="$(dirname "$C"):/opt/homebrew/bin:/usr/local/bin:$PATH"
 cd "${TMPDIR:-/tmp}"
+
+"""#
+let accountCommand = findClaude + #"exec "$C" auth status"#
+let usageCommand = findClaude + #"""
 exec "$C" -p "/usage" --output-format json --no-session-persistence --setting-sources user --strict-mcp-config --settings '{"disableAllHooks":true}'
 """#
 
-func fetchUsage() -> Reading {
+/// Lance une commande et rend sa sortie. Au-delà du délai, elle est arrêtée.
+func run(_ command: String, timeout seconds: Double) throws -> String {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/bin/sh")
-    process.arguments = ["-c", usageCommand]
+    process.arguments = ["-c", command]
     let pipe = Pipe()
     process.standardOutput = pipe
     process.standardError = pipe
     process.standardInput = FileHandle.nullDevice
-    do { try process.run() } catch { return .fail(tr("Lecture impossible : ", "Can't read usage: ") + error.localizedDescription) }
+    try process.run()
     let timeout = DispatchWorkItem { if process.isRunning { process.terminate() } }
-    DispatchQueue.global().asyncAfter(deadline: .now() + 60, execute: timeout)
+    DispatchQueue.global().asyncAfter(deadline: .now() + seconds, execute: timeout)
     let data = pipe.fileHandleForReading.readDataToEndOfFile()
     process.waitUntilExit()
     timeout.cancel()
+    return String(decoding: data, as: UTF8.self)
+}
 
-    let output = String(decoding: data, as: UTF8.self)
+/// Compte connecté à Claude Code : « e-mail · organisation ». Ne sert qu'à l'affichage dans le menu.
+func parseAccount(_ output: String) -> String? {
+    guard let start = output.firstIndex(of: "{"), let end = output.lastIndex(of: "}"), start < end,
+          let json = try? JSONSerialization.jsonObject(with: Data(output[start...end].utf8)) as? [String: Any],
+          json["loggedIn"] as? Bool == true else { return nil }
+    let email = (json["email"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+    var organization = (json["orgName"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+    // L'organisation d'un compte personnel répète l'e-mail : inutile de l'afficher.
+    if let e = email, let o = organization, o.contains(e) { organization = nil }
+    let parts = [email, organization].compactMap { $0 }
+    return parts.isEmpty ? nil : parts.joined(separator: " · ")
+}
+
+func fetchAccount() -> String? {
+    (try? run(accountCommand, timeout: 20)).flatMap(parseAccount)
+}
+
+func fetchUsage() -> Reading {
+    let output: String
+    do { output = try run(usageCommand, timeout: 60) } catch {
+        return .fail(tr("Lecture impossible : ", "Can't read usage: ") + error.localizedDescription)
+    }
     if output.hasPrefix("NOCLI") {
         return .fail(tr("Claude Code est introuvable sur ce Mac. Installe-le, connecte-toi avec /login, puis actualise.",
                         "Claude Code isn't on this Mac. Install it, sign in with /login, then refresh."))
@@ -532,7 +560,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.busy = true
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let reading = fetchUsage()
-            DispatchQueue.main.async { [weak self] in self?.apply(reading) }
+            let account = fetchAccount()
+            DispatchQueue.main.async { [weak self] in self?.apply(reading, account: account) }
         }
     }
 
@@ -572,8 +601,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
     }
 
-    private func apply(_ reading: Reading) {
+    private func apply(_ reading: Reading, account: String?) {
         model.busy = false
+        store.set(account, forKey: "account")
         switch reading {
         case .ok(let limits):
             model.limits = limits
@@ -640,10 +670,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             add(tr("Version \(version) disponible…", "Version \(version) available…"), #selector(showUpdate))
             menu.addItem(.separator())
         }
+        let account = store.string(forKey: "account")
+        if let account = account { add(tr("Compte : ", "Account: ") + account, nil) }
         for l in limits {
             add(describe(l), nil)
         }
-        if !limits.isEmpty { menu.addItem(.separator()) }
+        if !limits.isEmpty || account != nil { menu.addItem(.separator()) }
         add(panel.isVisible ? tr("Masquer le widget", "Hide widget") : tr("Afficher le widget", "Show widget"), #selector(toggleWidget))
         add(tr("Toujours au premier plan", "Always on top"), #selector(toggleFloating), on: store.bool(forKey: "floating"))
         let styles = NSMenu()
@@ -759,6 +791,13 @@ func selfTest() -> Bool {
             print("Échec du test : \(names)")
             return false
         }
+    }
+    let accounts = parseAccount(#"{"loggedIn": true, "email": "a@b.fr", "orgName": "a@b.fr's Organization"}"#) == "a@b.fr"
+        && parseAccount(#"{"loggedIn": true, "email": "a@b.fr", "orgName": "Équipe"}"#) == "a@b.fr · Équipe"
+        && parseAccount(#"{"loggedIn": false}"#) == nil && parseAccount("NOCLI") == nil
+    if !accounts {
+        print("Échec du test : lecture du compte")
+        return false
     }
     let versions = isNewer("1.10.0", than: "1.9") && isNewer("1.1.0", than: "1.0") && !isNewer("1.1", than: "1.1.0")
         && !isNewer("1.0.9", than: "1.1.0") && cleanVersion("v1.2.0") == "1.2.0" && cleanVersion("v1.2; rm") == nil

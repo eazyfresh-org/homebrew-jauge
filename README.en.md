@@ -42,7 +42,7 @@ The last command matters: it replaces the running app with the new one. You can 
 
 **"Claude Code isn't on this Mac" or "returned no limits".** Run `claude` in a terminal, sign in with `/login`, and check that `/usage` shows bars. An API key has no plan limits to show.
 
-**The numbers look wrong.** The app reads the account Claude Code is signed in to, which can differ from the one in the Claude app. `jauge-conso --print` shows what it reads.
+**The numbers look wrong.** The app reads the account Claude Code is signed in to, which can differ from the one in the Claude app. The gauge menu shows which account it follows. To change it, run `claude auth login`, then choose "Refresh".
 
 **macOS blocks the app.** It isn't signed by an Apple developer. On a work Mac, a security tool may refuse it: ask the team that manages your computer.
 
@@ -57,7 +57,7 @@ brew uninstall jauge-conso
 
 ## Data
 
-Every 5 minutes the app runs `claude -p "/usage"` on your Mac and reads the result. It doesn't read your sign-in token and sends your usage nowhere. Its only direct connection is the version check with the GitHub API.
+Every 5 minutes the app runs `claude -p "/usage"` and `claude auth status` on your Mac and reads the result. It doesn't read your sign-in token and sends neither your usage nor your account anywhere. Its only direct connection is the version check with the GitHub API.
 
 ## Licence
 
