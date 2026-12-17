@@ -21,6 +21,13 @@ struct Pace {
     var elapsed: Double?
     var text: String?
     var risk = false
+    var hit: Date? // moment où la limite serait atteinte
+}
+
+/// Au-delà, les chiffres affichés ne sont plus fiables : l'app les relit normalement toutes les 5 minutes.
+let staleAfter: TimeInterval = 15 * 60
+func isStale(_ updated: Date?, now: Date) -> Bool {
+    updated.map { now.timeIntervalSince($0) > staleAfter } ?? true
 }
 
 enum Reading {
@@ -111,6 +118,13 @@ func parseUsage(_ text: String, now: Date) -> [Limit] {
     return out.filter { $0.isSession } + out.filter { !$0.isSession }
 }
 
+/// Limite bientôt atteinte au rythme actuel : moins d'une heure pour la session, moins d'un jour pour la semaine.
+func hitSoon(_ l: Limit, now: Date) -> Date? {
+    guard let hit = pace(l, now: now).hit, let reset = l.reset, reset.timeIntervalSince(hit) > 300,
+          hit.timeIntervalSince(now) <= (l.isWeek ? 86400 : 3600) else { return nil }
+    return hit
+}
+
 func describe(_ l: Limit) -> String {
     l.name + tr(" : ", ": ") + percent(l.pct) + (l.reset.map { ", " + resetText($0) } ?? "")
 }
@@ -127,6 +141,7 @@ func pace(_ l: Limit, now: Date) -> Pace {
     if final >= 100 {
         p.risk = true
         let hit = now.addingTimeInterval((100 - l.pct) / l.pct * e * l.span)
+        p.hit = hit
         p.text = tr("À ce rythme, limite vers ", "At this pace, limit around ") + (l.isWeek ? day(hit) : hour(hit))
     } else {
         p.text = tr("À ce rythme, ", "At this pace, ") + percent(final) + tr(" à la fin", " by the end")
@@ -246,6 +261,37 @@ func fetchLatestVersion(_ completion: @escaping @Sendable (String?) -> Void) {
         completion(cleanVersion(tag))
     }.resume()
 }
+
+/// Installe la dernière version avec Homebrew. Rend nil si elle est prête, sinon la fin de la sortie.
+func installUpdate() -> String? {
+    let script = brewPath + #"""
+    "$BREW" update && "$BREW" install eazyfresh-org/jauge/jauge-conso && echo "INSTALLED $(jauge-conso --version)"
+    """#
+    let output: String
+    do { output = try run(script, timeout: 900) } catch { return error.localizedDescription }
+    let installed = output.components(separatedBy: "\n").last { $0.hasPrefix("INSTALLED ") }?.dropFirst(10)
+    if let version = installed.flatMap({ cleanVersion(String($0)) }), isNewer(version, than: appVersion) { return nil }
+    return String(output.trimmingCharacters(in: .whitespacesAndNewlines).suffix(300))
+}
+
+/// Remplace l'app ouverte par celle que Homebrew a installée. La commande ferme l'app : elle doit lui survivre.
+func relaunch() throws {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/bin/sh")
+    process.arguments = ["-c", brewPath + "exec /usr/bin/perl -MPOSIX -e 'setsid(); exec @ARGV' jauge-conso"]
+    process.standardInput = FileHandle.nullDevice
+    process.standardOutput = FileHandle.nullDevice
+    process.standardError = FileHandle.nullDevice
+    try process.run()
+}
+
+private let brewPath = #"""
+BREW=""
+for p in /opt/homebrew/bin/brew /usr/local/bin/brew; do [ -x "$p" ] && BREW="$p" && break; done
+[ -n "$BREW" ] || { echo "Homebrew: not found"; exit 1; }
+export PATH="$(dirname "$BREW"):/usr/bin:/bin:/usr/sbin:/sbin" NONINTERACTIVE=1 HOMEBREW_NO_ENV_HINTS=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+
+"""#
 
 // MARK: - Interface
 
@@ -451,7 +497,11 @@ struct CardView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 14) {
-                Text(model.updated.map { tr("Mis à jour à ", "Updated at ") + hour($0) } ?? "")
+                if isStale(model.updated, now: model.now), let updated = model.updated {
+                    Text(tr("Ancien relevé : ", "Old reading: ") + day(updated)).foregroundColor(.hot)
+                } else {
+                    Text(model.updated.map { tr("Mis à jour à ", "Updated at ") + hour($0) } ?? "")
+                }
                 Spacer()
                 Button(action: refresh) {
                     Image(systemName: model.busy ? "hourglass" : "arrow.clockwise")
@@ -496,6 +546,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var status: NSStatusItem!
     private var panel: NSPanel!
     private var host: HostView!
+    private var updating = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         store.register(defaults: ["floating": true, "alerts": true, "visible": true,
@@ -544,6 +595,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         refresh()
         Timer.scheduledTimer(timeInterval: 300, target: self, selector: #selector(refresh), userInfo: nil, repeats: true)
         Timer.scheduledTimer(timeInterval: 30, target: self, selector: #selector(update), userInfo: nil, repeats: true)
+        // Utilisé par la CI pour vérifier que l'app sait se remplacer elle-même.
+        if CommandLine.arguments.contains("--relaunch") { try? relaunch() }
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(refresh),
                                                           name: NSWorkspace.didWakeNotification, object: nil)
     }
@@ -582,7 +635,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if isNewer(version, than: appVersion), store.string(forKey: "notifiedVersion") != version {
             store.set(version, forKey: "notifiedVersion")
             notify("update-" + version, tr("Jauge Conso \(version) est disponible", "Jauge Conso \(version) is available"),
-                   tr("Ouvre le menu de la jauge pour copier la commande de mise à jour.", "Open the gauge menu to copy the update command."))
+                   tr("Ouvre le menu de la jauge pour l'installer.", "Open the gauge menu to install it."))
         }
         update()
     }
@@ -626,10 +679,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for l in limits {
             let step = l.pct >= 95 ? 95 : l.pct >= 80 ? 80 : 0
             let key = l.id + "|" + String(Int((((l.reset ?? Date()).timeIntervalSince1970) / 3600).rounded()))
-            guard step > (sent[key] ?? 0) else { continue }
-            sent[key] = step
-            notify(key, l.name + tr(" : ", ": ") + percent(l.pct) + tr(" utilisés", " used"),
-                   l.reset.map { tr("Remise à zéro ", "Resets ") + day($0) } ?? "")
+            if step > (sent[key] ?? 0) {
+                sent[key] = step
+                notify(key, l.name + tr(" : ", ": ") + percent(l.pct) + tr(" utilisés", " used"),
+                       l.reset.map { tr("Remise à zéro ", "Resets ") + day($0) } ?? "")
+            } else if let hit = hitSoon(l, now: Date()), sent["pace " + key] == nil {
+                sent["pace " + key] = 1
+                let delay = remaining(hit.timeIntervalSinceNow)
+                notify("pace " + key, l.name + tr(" : limite dans \(delay) à ce rythme", ": limit in \(delay) at this pace"),
+                       percent(l.pct) + tr(" utilisés. Limite vers ", " used. Limit around ") + (l.isWeek ? day(hit) : hour(hit)))
+            }
         }
         store.set(sent, forKey: "sent")
     }
@@ -651,7 +710,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             status.button?.image = style == "anneaux" ? menuBarRings(items) : menuBarImage(items)
         }
-        let summary = items.map { $0.label + tr(" : ", ": ") + percent($0.pct) }.joined(separator: ", ")
+        var summary = items.map { $0.label + tr(" : ", ": ") + percent($0.pct) }.joined(separator: ", ")
+        let stale = isStale(model.updated, now: model.now)
+        status.button?.appearsDisabled = stale
+        if stale, let updated = model.updated { summary += tr(" (ancien relevé : ", " (old reading: ") + day(updated) + ")" }
         status.button?.toolTip = tr("Consommation Claude ", "Claude usage ") + summary
         status.button?.setAccessibilityLabel(tr("Consommation Claude ", "Claude usage ") + summary)
         status.menu = buildMenu(limits)
@@ -685,10 +747,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let styleItem = NSMenuItem(title: tr("Style de l'icône", "Icon style"), action: nil, keyEquivalent: "")
         styleItem.submenu = styles
         menu.addItem(styleItem)
-        add(tr("Alertes à 80 % et 95 %", "Alerts at 80% and 95%"), #selector(toggleAlerts), on: store.bool(forKey: "alerts"))
+        add(tr("Alertes avant la limite", "Alerts before the limit"), #selector(toggleAlerts), on: store.bool(forKey: "alerts"))
         add(tr("Ouvrir au démarrage du Mac", "Open at login"), #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
         menu.addItem(.separator())
-        if let version = availableVersion {
+        if updating {
+            add(tr("Mise à jour en cours…", "Updating…"), nil)
+        } else if let version = availableVersion {
             let title = tr("Version \(version) disponible…", "Version \(version) available…")
             add(title, #selector(showUpdate))
             let bold = NSFont.boldSystemFont(ofSize: NSFont.menuFont(ofSize: 0).pointSize)
@@ -753,20 +817,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let version = availableVersion else { return }
         let box = NSAlert()
         box.messageText = tr("Jauge Conso \(version) est disponible", "Jauge Conso \(version) is available")
-        box.informativeText = tr("Tu utilises la version \(appVersion). Pour mettre à jour, colle cette commande dans le Terminal :", "You have version \(appVersion). To update, paste this command in Terminal:")
-            + "\n\n" + updateCommand
-        box.addButton(withTitle: tr("Copier la commande", "Copy command"))
+        box.informativeText = tr("Tu utilises la version \(appVersion). Homebrew installe la nouvelle en une minute environ, puis l'app se rouvre.",
+                                 "You have version \(appVersion). Homebrew installs the new one in about a minute, then the app reopens.")
+        box.addButton(withTitle: tr("Mettre à jour", "Update"))
         box.addButton(withTitle: tr("Voir les nouveautés", "See what's new"))
         box.addButton(withTitle: tr("Plus tard", "Later"))
         NSApp.activate(ignoringOtherApps: true)
         switch box.runModal() {
         case .alertFirstButtonReturn:
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(updateCommand, forType: .string)
+            startUpdate()
         case .alertSecondButtonReturn:
             if let url = URL(string: "https://github.com/\(repository)/releases/tag/v\(version)") { NSWorkspace.shared.open(url) }
         default:
             break
+        }
+    }
+    private func startUpdate() {
+        guard !updating else { return }
+        updating = true
+        update()
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var problem = installUpdate()
+            if problem == nil {
+                do { try relaunch() } catch { problem = error.localizedDescription }
+            }
+            let result = problem
+            DispatchQueue.main.async { [weak self] in
+                if let result = result { self?.updateFailed(result) }
+            }
+        }
+    }
+    private func updateFailed(_ detail: String) {
+        updating = false
+        update()
+        let box = NSAlert()
+        box.alertStyle = .warning
+        box.messageText = tr("La mise à jour n'a pas marché", "The update didn't work")
+        box.informativeText = tr("Essaie dans le Terminal avec cette commande :", "Try in Terminal with this command:")
+            + "\n\n" + updateCommand + "\n\n" + detail
+        box.addButton(withTitle: tr("Copier la commande", "Copy command"))
+        box.addButton(withTitle: tr("Fermer", "Close"))
+        NSApp.activate(ignoringOtherApps: true)
+        if box.runModal() == .alertFirstButtonReturn {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(updateCommand, forType: .string)
         }
     }
     @objc private func openUsage() {
@@ -800,6 +894,16 @@ func selfTest() -> Bool {
         && parseAccount(#"{"loggedIn": false}"#) == nil && parseAccount("NOCLI") == nil
     if !accounts {
         print("Échec du test : lecture du compte")
+        return false
+    }
+    func session(_ pct: Double, elapsedHours: Double) -> Limit {
+        Limit(id: "s", name: "Session", pct: pct, reset: now.addingTimeInterval((5 - elapsedHours) * 3600), span: 5 * 3600)
+    }
+    // 70 % en 2 h : limite dans 51 min. 50 % en 2 h : dans 2 h. 30 % en 2 h : jamais.
+    let soon = hitSoon(session(70, elapsedHours: 2), now: now).map { Int($0.timeIntervalSince(now) / 60) }
+    if soon != 51 || hitSoon(session(50, elapsedHours: 2), now: now) != nil || hitSoon(session(30, elapsedHours: 2), now: now) != nil
+        || isStale(now.addingTimeInterval(-600), now: now) || !isStale(now.addingTimeInterval(-1000), now: now) || !isStale(nil, now: now) {
+        print("Échec du test : rythme ou ancien relevé")
         return false
     }
     let versions = isNewer("1.10.0", than: "1.9") && isNewer("1.1.0", than: "1.0") && !isNewer("1.1", than: "1.1.0")

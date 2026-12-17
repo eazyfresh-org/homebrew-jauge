@@ -7,7 +7,7 @@
 
 [Français](README.md)
 
-Your Claude usage in the Mac menu bar: 5-hour session, weekly limits, projection, and alerts at 80% and 95%.
+Your Claude usage in the Mac menu bar: 5-hour session, weekly limits, projection, and alerts before you hit the limit.
 
 <p align="center">
   <img src="assets/widget-en.png" width="412" alt="The menu bar mini bars and the floating widget, showing the session, the week and the Opus limit">
@@ -28,7 +28,9 @@ You need macOS 13 or later, and Claude Code signed in to your subscription (`/lo
 
 ## Update
 
-Once a day the app checks for a new version here. When there is one, it sends a notification and its menu offers the command to copy:
+Once a day the app checks for a new version here. When there is one, it sends a notification: open its menu, click "Version … available", then "Update".
+
+By hand, in a terminal:
 
 ```bash
 brew update && brew install eazyfresh-org/jauge/jauge-conso && jauge-conso
@@ -43,6 +45,8 @@ The last command matters: it replaces the running app with the new one. You can 
 **"Claude Code isn't on this Mac" or "returned no limits".** Run `claude` in a terminal, sign in with `/login`, and check that `/usage` shows bars. An API key has no plan limits to show.
 
 **The numbers look wrong.** The app reads the account Claude Code is signed in to, which can differ from the one in the Claude app. The gauge menu shows which account it follows. To change it, run `claude auth login`, then choose "Refresh".
+
+**The gauge is greyed out.** The numbers are more than 15 minutes old because the app can't read them any more. The widget shows why.
 
 **macOS blocks the app.** It isn't signed by an Apple developer. On a work Mac, a security tool may refuse it: ask the team that manages your computer.
 
