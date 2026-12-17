@@ -739,10 +739,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         loginApplied = SMAppService.mainApp.status == .enabled
         store.set(loginApplied, forKey: "login")
         if settings == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
+            let hosting = NSHostingController(rootView: SettingsView())
+            hosting.sizingOptions = [.minSize]
+            let window = NSWindow(contentViewController: hosting)
             window.title = tr("Réglages de Jauge Conso", "Jauge Conso Settings")
-            window.styleMask = [.titled, .closable]
+            window.styleMask = [.titled, .closable, .resizable]
             window.isReleasedWhenClosed = false
+            // Toute la hauteur utile au plus, pour ne jamais passer sous le Dock ou hors de l'écran.
+            let room = (NSScreen.main?.visibleFrame.height ?? 800) - 40
+            window.setContentSize(NSSize(width: 440, height: min(660, room)))
             window.center()
             settings = window
         }

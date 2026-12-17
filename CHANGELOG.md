@@ -2,6 +2,11 @@
 
 Les numéros suivent [SemVer](https://semver.org/lang/fr/).
 
+## 1.6.1
+
+- La fenêtre Réglages tient sur un petit écran : elle défile et se redimensionne.
+- Le widget se déplace de nouveau en le faisant glisser par une zone vide.
+
 ## 1.6.0
 
 - Le widget passe en Liquid Glass sur macOS 26 et en verre dépoli sur les versions d'avant. Il suit le mode clair ou sombre du Mac. Le bleu nuit reste disponible.
