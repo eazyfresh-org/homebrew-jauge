@@ -17,6 +17,16 @@ Your Claude usage in the Mac menu bar: 5-hour session, weekly limits, projection
 
 Unofficial tool, not affiliated with Anthropic.
 
+## Customize
+
+Open the gauge menu, then "Settings…" (Cmd + ,):
+
+- **Widget appearance**: Liquid Glass on macOS 26, frosted glass on earlier versions (both follow light or dark mode), or the original night blue.
+- **Bar color**, **compact layout**, **this week's curve** and **opacity**.
+- **Which gauges** show in the widget and in the menu bar, and the icon style.
+- **Alert thresholds** (80% and 95% by default) and **refresh interval**.
+- **⌥⌘J shortcut** to show or hide the widget from anywhere.
+
 ## Install
 
 ```bash
@@ -36,7 +46,7 @@ By hand, in a terminal:
 brew update && brew install eazyfresh-org/jauge/jauge-conso && jauge-conso
 ```
 
-The last command matters: it replaces the running app with the new one. You can turn the check off in the menu.
+The last command matters: it replaces the running app with the new one. You can turn the check off in Settings.
 
 ## Common problems
 
@@ -46,7 +56,7 @@ The last command matters: it replaces the running app with the new one. You can 
 
 **The numbers look wrong.** The app reads the account Claude Code is signed in to, which can differ from the one in the Claude app. The gauge menu shows which account it follows. To change it, run `claude auth login`, then choose "Refresh".
 
-**The gauge is greyed out.** The numbers are more than 15 minutes old because the app can't read them any more. The widget shows why.
+**The gauge is greyed out.** The numbers are more than 15 minutes old (or three refreshes behind) because the app can't read them any more. The widget shows why.
 
 **macOS blocks the app.** It isn't signed by an Apple developer. On a work Mac, a security tool may refuse it: ask the team that manages your computer.
 
@@ -61,7 +71,7 @@ brew uninstall jauge-conso
 
 ## Data
 
-Every 5 minutes the app runs `claude -p "/usage"` and `claude auth status` on your Mac and reads the result. It doesn't read your sign-in token and sends neither your usage nor your account anywhere. Its only direct connection is the version check with the GitHub API.
+Every 5 minutes (adjustable) the app runs `claude -p "/usage"` and `claude auth status` on your Mac and reads the result. It doesn't read your sign-in token and sends neither your usage nor your account anywhere. Its only direct connection is the version check with the GitHub API.
 
 ## Licence
 

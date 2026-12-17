@@ -1,0 +1,315 @@
+import AppKit
+import SwiftUI
+
+// MARK: - Widget
+
+extension Color {
+    static let sea = Color(red: 0.039, green: 0.145, blue: 0.251)
+    static let track = Color(red: 0.114, green: 0.255, blue: 0.388)
+    static let sky = Color(red: 0.561, green: 0.827, blue: 1)
+    static let hot = Color(red: 1, green: 0.361, blue: 0.541)
+    static let soft = Color(red: 0.725, green: 0.804, blue: 0.878)
+}
+
+/// Couleurs des barres proposées dans les réglages. Teinte claire sur le bleu nuit, plus soutenue sur le verre.
+func accentChoices() -> [(key: String, name: String)] {
+    [("bleu", tr("Bleu", "Blue")), ("orange", tr("Orange", "Orange")), ("vert", tr("Vert", "Green")), ("violet", tr("Violet", "Purple"))]
+}
+func accentColor(_ key: String, glass: Bool) -> Color {
+    switch key {
+    case "orange": return glass ? Color(red: 0.80, green: 0.40, blue: 0.26) : Color(red: 1, green: 0.68, blue: 0.52)
+    case "vert": return glass ? Color(red: 0.12, green: 0.56, blue: 0.30) : Color(red: 0.56, green: 0.90, blue: 0.62)
+    case "violet": return glass ? Color(red: 0.52, green: 0.33, blue: 0.85) : Color(red: 0.80, green: 0.70, blue: 1)
+    default: return glass ? Color(red: 0.04, green: 0.45, blue: 0.90) : .sky
+    }
+}
+
+/// Couleurs du widget selon son apparence : verre (suit le mode clair ou sombre du Mac) ou bleu nuit.
+struct Theme {
+    var glass: Bool
+    var accent: Color
+    var alert: Color
+    var ink: Color     // texte principal
+    var soft: Color    // texte secondaire
+    var track: Color   // partie vide des barres
+    var fillInk: Color // texte sur la partie remplie
+
+    init(look: String, accent key: String) {
+        glass = look != "nuit"
+        accent = accentColor(key, glass: glass)
+        alert = glass ? Color(red: 0.88, green: 0.18, blue: 0.36) : .hot
+        ink = glass ? .primary : .white
+        soft = glass ? .secondary : .soft
+        track = glass ? Color.primary.opacity(0.12) : .track
+        fillInk = glass ? .white : .sea
+    }
+}
+
+/// Barre avec le pourcentage écrit dedans. Le texte change de couleur là où la barre est remplie.
+struct UsageBar: View {
+    var pct: Double
+    var elapsed: Double?
+    var color: Color
+    var height: CGFloat
+    var theme: Theme
+
+    private func label(_ ink: Color) -> some View {
+        Text(percent(pct))
+            .font(.system(size: height * 0.58, weight: .semibold))
+            .monospacedDigit()
+            .foregroundColor(ink)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    var body: some View {
+        VStack(spacing: 2) {
+            GeometryReader { geo in
+                let filled = geo.size.width * CGFloat(min(100, max(0, pct)) / 100)
+                ZStack(alignment: .leading) {
+                    theme.track
+                    label(theme.ink)
+                    ZStack {
+                        color
+                        label(theme.fillInk)
+                    }
+                    .mask(alignment: .leading) { Rectangle().frame(width: filled) }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: height * 0.3, style: .continuous))
+            }
+            .frame(height: height)
+            if let e = elapsed {
+                GeometryReader { geo in
+                    Image(systemName: "arrowtriangle.up.fill")
+                        .font(.system(size: 7))
+                        .foregroundColor(theme.ink)
+                        .position(x: min(geo.size.width - 5, max(5, geo.size.width * CGFloat(e))), y: 4)
+                }
+                .frame(height: 8)
+                .help(tr("Temps écoulé dans la fenêtre", "Time elapsed in this window"))
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(percent(pct) + tr(" utilisés", " used"))
+    }
+}
+
+/// Points de la courbe : début de la fenêtre à 0 %, relevés enregistrés, puis la valeur actuelle.
+func chartPoints(_ history: [[Double]], limit: Limit, now: Date) -> [(t: Date, pct: Double)]? {
+    guard let reset = limit.reset, limit.span > 0 else { return nil }
+    let start = reset.addingTimeInterval(-limit.span)
+    let saved = history.compactMap { e -> (t: Date, pct: Double)? in
+        guard e.count == 2 else { return nil }
+        let t = Date(timeIntervalSince1970: e[0])
+        return t > start && t < now ? (t, e[1]) : nil
+    }
+    let first: (t: Date, pct: Double) = (start, 0)
+    return [first] + saved + [(now, limit.pct)]
+}
+
+/// Courbe de la semaine : la conso relevée depuis la remise à zéro, et en pointillés un rythme régulier qui finit à 100 %.
+struct WeekChart: View {
+    var points: [(t: Date, pct: Double)]
+    var end: Date
+    var color: Color
+    var theme: Theme
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            let start = points.first?.t ?? end
+            let span = max(1, end.timeIntervalSince(start))
+            let spots = points.map { pt in
+                CGPoint(x: w * CGFloat(min(1, max(0, pt.t.timeIntervalSince(start) / span))),
+                        y: h * CGFloat(1 - min(100, max(0, pt.pct)) / 100))
+            }
+            ZStack {
+                Path { p in
+                    p.move(to: CGPoint(x: 0, y: h))
+                    p.addLine(to: CGPoint(x: w, y: 0))
+                }
+                .stroke(theme.soft.opacity(0.7), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                Path { p in
+                    guard let first = spots.first, let last = spots.last else { return }
+                    p.move(to: CGPoint(x: first.x, y: h))
+                    for s in spots { p.addLine(to: s) }
+                    p.addLine(to: CGPoint(x: last.x, y: h))
+                    p.closeSubpath()
+                }
+                .fill(color.opacity(0.22))
+                Path { p in
+                    guard let first = spots.first else { return }
+                    p.move(to: first)
+                    for s in spots.dropFirst() { p.addLine(to: s) }
+                }
+                .stroke(color, style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+            }
+        }
+        .frame(height: 34)
+        .help(tr("Ta conso depuis la remise à zéro. En pointillés : un rythme régulier jusqu'à 100 %.",
+                 "Your usage since the reset. Dotted: a steady pace up to 100%."))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tr("Courbe de la semaine", "This week's curve"))
+    }
+}
+
+struct LimitView: View {
+    var limit: Limit
+    var now: Date
+    var large: Bool
+    var compact: Bool
+    var theme: Theme
+    var alertAt: Int
+    var chart: [(t: Date, pct: Double)]?
+
+    var body: some View {
+        let p = pace(limit, now: now)
+        let alert = limit.pct >= Double(alertAt) || p.risk
+        let color = alert ? theme.alert : theme.accent
+        if compact {
+            HStack(spacing: 10) {
+                Text(limit.name).font(.system(size: 13, weight: .medium)).foregroundColor(theme.ink)
+                    .lineLimit(1).minimumScaleFactor(0.8).frame(width: 92, alignment: .leading)
+                UsageBar(pct: limit.pct, elapsed: nil, color: color, height: 18, theme: theme)
+                Text(limit.reset.map { remaining($0.timeIntervalSince(now)) } ?? "–")
+                    .font(.system(size: 11)).monospacedDigit().foregroundColor(theme.soft)
+                    .frame(width: 52, alignment: .trailing)
+            }
+            .help(p.text ?? "")
+        } else {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text(limit.name).font(.system(size: 14, weight: .medium)).foregroundColor(theme.ink)
+                    Spacer()
+                    Text(limit.reset.map { tr("reste ", "") + remaining($0.timeIntervalSince(now)) + tr("", " left") } ?? tr("pas de fenêtre en cours", "no active window"))
+                        .font(.system(size: 12)).foregroundColor(theme.soft)
+                }
+                UsageBar(pct: limit.pct, elapsed: p.elapsed, color: color, height: large ? 30 : 22, theme: theme)
+                if let points = chart, let reset = limit.reset {
+                    WeekChart(points: points, end: reset, color: color, theme: theme)
+                }
+                if let note = p.text {
+                    Text(note).font(.system(size: 12)).foregroundColor(theme.soft)
+                }
+            }
+        }
+    }
+}
+
+/// Verre dépoli du système, pour les versions de macOS sans Liquid Glass.
+struct FrostedGlass: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .popover
+        view.blendingMode = .behindWindow
+        view.state = .active
+        let radius: CGFloat = 18
+        let mask = NSImage(size: NSSize(width: radius * 2 + 1, height: radius * 2 + 1), flipped: false) { rect in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            return true
+        }
+        mask.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
+        mask.resizingMode = .stretch
+        view.maskImage = mask
+        return view
+    }
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
+}
+
+/// Fond du widget : Liquid Glass sur macOS 26 et suivants, verre dépoli avant, ou le bleu nuit d'origine.
+struct CardBackground: ViewModifier {
+    var glass: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        if !glass {
+            content.background(shape.fill(Color.sea))
+        } else {
+            // Le Liquid Glass demande le SDK de macOS 26 : un Mac plus ancien compile la version en verre dépoli.
+            #if compiler(>=6.2)
+            if #available(macOS 26.0, *) {
+                content.glassEffect(.regular, in: shape)
+            } else {
+                content.background(FrostedGlass())
+            }
+            #else
+            content.background(FrostedGlass())
+            #endif
+        }
+    }
+}
+
+struct CardView: View {
+    @ObservedObject var model: Model
+    var refresh: () -> Void
+    var hide: () -> Void
+    /// Apparence imposée, pour l'image du README.
+    var forcedLook: String?
+
+    init(model: Model, refresh: @escaping () -> Void, hide: @escaping () -> Void, forcedLook: String? = nil) {
+        self.model = model
+        self.refresh = refresh
+        self.hide = hide
+        self.forcedLook = forcedLook
+    }
+
+    @Environment(\.colorScheme) private var systemScheme
+    @AppStorage("look") private var look = "verre"
+    @AppStorage("accent") private var accent = "bleu"
+    @AppStorage("compact") private var compact = false
+    @AppStorage("showChart") private var showChart = true
+    @AppStorage("alertLow") private var alertLow = 80
+    @AppStorage("widgetSession") private var showSession = true
+    @AppStorage("widgetWeek") private var showWeek = true
+    @AppStorage("widgetModel") private var showModel = true
+
+    private var shown: [Limit] {
+        let wanted = ["session": showSession, "week": showWeek, "model": showModel]
+        return model.current.filter { wanted[$0.kind] ?? true }
+    }
+
+    var body: some View {
+        let theme = Theme(look: forcedLook ?? look, accent: accent)
+        let limits = shown
+        VStack(alignment: .leading, spacing: compact ? 9 : 14) {
+            ForEach(limits, id: \.id) { l in
+                LimitView(limit: l, now: model.now, large: l.id == limits.first?.id, compact: compact, theme: theme, alertAt: alertLow,
+                          chart: showChart && !compact && l.kind == "week" ? chartPoints(model.history, limit: l, now: model.now) : nil)
+            }
+            if let message = model.message {
+                Text(message).font(.system(size: 13)).foregroundColor(theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 14) {
+                if isStale(model.updated, now: model.now), let updated = model.updated {
+                    Text(tr("Ancien relevé : ", "Old reading: ") + day(updated)).foregroundColor(theme.alert)
+                } else {
+                    Text(model.updated.map { tr("Mis à jour à ", "Updated at ") + hour($0) } ?? "")
+                }
+                Spacer()
+                Button(action: refresh) {
+                    Image(systemName: model.busy ? "hourglass" : "arrow.clockwise")
+                        .frame(width: 22, height: 22).contentShape(Rectangle())
+                }
+                .help(tr("Actualiser", "Refresh")).accessibilityLabel(tr("Actualiser", "Refresh"))
+                Button(action: hide) {
+                    Image(systemName: "minus").frame(width: 22, height: 22).contentShape(Rectangle())
+                }
+                .help(tr("Masquer (reste dans la barre des menus, ⌥⌘J)", "Hide (stays in the menu bar, ⌥⌘J)")).accessibilityLabel(tr("Masquer", "Hide"))
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 12))
+            .foregroundColor(theme.soft)
+        }
+        .padding(EdgeInsets(top: compact ? 12 : 14, leading: 18, bottom: compact ? 10 : 12, trailing: 18))
+        .frame(width: 300)
+        .modifier(CardBackground(glass: theme.glass))
+        .environment(\.colorScheme, theme.glass ? systemScheme : .dark)
+    }
+}
+
+/// Les boutons réagissent au premier clic, même quand une autre app est active.
+final class HostView: NSHostingView<CardView> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}

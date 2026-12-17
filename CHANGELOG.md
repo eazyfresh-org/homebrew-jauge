@@ -2,6 +2,13 @@
 
 Les numéros suivent [SemVer](https://semver.org/lang/fr/).
 
+## 1.6.0
+
+- Le widget passe en Liquid Glass sur macOS 26 et en verre dépoli sur les versions d'avant. Il suit le mode clair ou sombre du Mac. Le bleu nuit reste disponible.
+- Nouvelle fenêtre Réglages (menu « Réglages… » ou Cmd + ,) : couleur des barres, affichage compact, opacité, jauges affichées dans le widget et la barre des menus, seuils d'alerte, fréquence d'actualisation. Les réglages qui étaient dans le menu y sont regroupés.
+- Raccourci ⌥⌘J pour afficher ou masquer le widget depuis n'importe quelle app. Désactivable.
+- Le widget montre la courbe de la semaine, avec en pointillés un rythme régulier jusqu'à 100 %.
+
 ## 1.5.0
 
 - Mise à jour en un clic depuis le menu : l'app lance Homebrew, puis se rouvre. Plus besoin du Terminal.
