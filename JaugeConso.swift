@@ -34,7 +34,8 @@ func tr(_ fr: String, _ en: String) -> String { french ? fr : en }
 
 func localDate(_ date: Date, _ template: String) -> String {
     let f = DateFormatter()
-    f.locale = Locale(identifier: french ? "fr_FR" : Locale.preferredLanguages.first ?? "en_US")
+    // En anglais, la langue est forcée mais la région du Mac garde son format d'heure (12 h ou 24 h).
+    f.locale = Locale(identifier: french ? "fr_FR" : "en_" + (Locale.current.region?.identifier ?? "US"))
     f.setLocalizedDateFormatFromTemplate(template)
     return f.string(from: date)
 }
