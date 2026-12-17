@@ -71,6 +71,14 @@ jobs:
           persist-credentials: false
       - name: ShellCheck
         run: shellcheck jauge-conso.sh scripts/*.sh
+      # Homebrew compile avec les Command Line Tools, qui n'ont pas les plugins des macros de SwiftUI
+      # (@State, @Observable, #Preview…). Xcode, sur les machines de la CI, les a : seule cette vérification l'attrape.
+      - name: Pas de macro SwiftUI
+        run: |
+          if grep -nE '@(State|Observable|Previewable|Entry)\b|#Preview' ./*.swift; then
+            echo "::error::Macro SwiftUI : la compilation échoue chez les utilisateurs Homebrew (Command Line Tools)."
+            exit 1
+          fi
       - name: Sécurité des workflows (zizmor)
         uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
         with:

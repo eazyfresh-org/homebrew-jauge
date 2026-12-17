@@ -2,6 +2,10 @@
 
 Les numéros suivent [SemVer](https://semver.org/lang/fr/).
 
+## 1.7.1
+
+- Corrige la mise à jour vers 1.7.0, qui ne compilait pas avec les outils de développement installés par Homebrew.
+
 ## 1.7.0
 
 - Notification quand une limite qui avait déclenché une alerte repart de zéro : tu sais quand reprendre.
