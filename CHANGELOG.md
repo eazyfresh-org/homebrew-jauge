@@ -2,6 +2,14 @@
 
 Les numéros suivent [SemVer](https://semver.org/lang/fr/).
 
+## 1.7.0
+
+- Notification quand une limite qui avait déclenché une alerte repart de zéro : tu sais quand reprendre.
+- En option, un clic sur l'icône de la barre des menus ouvre le widget juste en dessous. Le menu s'ouvre alors d'un clic droit.
+- Pas d'alerte la nuit, avec des heures réglables. Une alerte due pendant la pause arrive au réveil.
+- Les Réglages montrent la conso finale des semaines passées (jusqu'à 6 mois) et leur moyenne.
+- L'app consomme moins : chemin de Claude Code mémorisé, compte relu une fois par heure, menu construit à l'ouverture, aucune lecture écran verrouillé ou en veille, réveils du processeur regroupés.
+
 ## 1.6.1
 
 - La fenêtre Réglages tient sur un petit écran : elle défile et se redimensionne.

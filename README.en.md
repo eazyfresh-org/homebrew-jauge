@@ -26,6 +26,9 @@ Open the gauge menu, then "Settings…" (Cmd + ,):
 - **Which gauges** show in the widget and in the menu bar, and the icon style.
 - **Alert thresholds** (80% and 95% by default) and **refresh interval**.
 - **⌥⌘J shortcut** to show or hide the widget from anywhere.
+- **Widget under the icon**: clicking the icon opens it right below, and the menu moves to right-click.
+- **Reset alert** and **no alerts at night**.
+- **Past weeks**: the final usage of each week and the average.
 
 ## Install
 
@@ -71,7 +74,7 @@ brew uninstall jauge-conso
 
 ## Data
 
-Every 5 minutes (adjustable) the app runs `claude -p "/usage"` and `claude auth status` on your Mac and reads the result. It doesn't read your sign-in token and sends neither your usage nor your account anywhere. Its only direct connection is the version check with the GitHub API.
+Every 5 minutes (adjustable), except while the screen is locked, the app runs `claude -p "/usage"` and `claude auth status` on your Mac and reads the result. It doesn't read your sign-in token and sends neither your usage nor your account anywhere. Its only direct connection is the version check with the GitHub API.
 
 ## Licence
 

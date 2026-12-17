@@ -1,7 +1,7 @@
 # Contribuer
 
 1. Crée une branche : `git switch -c ma-modif`
-2. Modifie le code : `JaugeConso.swift` (lecture, menu, alertes), `Widget.swift` (widget) et `Reglages.swift` (fenêtre Réglages, raccourci).
+2. Modifie le code : `JaugeConso.swift` (lecture, menu, alertes), `Widget.swift` (widget), `Reglages.swift` (fenêtre Réglages, raccourci), `BarreDesMenus.swift` (icône) et `Demarrage.swift` (tests, options de la commande).
 3. Vérifie que ça compile : `scripts/build.sh`
 4. Essaie-la : `open "build/Jauge Conso.app"` (quitte d'abord la version installée depuis son menu)
 5. Décris ton changement dans `CHANGELOG.md`, sous la prochaine version.

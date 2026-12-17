@@ -26,6 +26,9 @@ Menu de la jauge, puis « Réglages… » (Cmd + ,) :
 - **Jauges affichées** dans le widget et dans la barre des menus, et style de l'icône.
 - **Seuils d'alerte** (80 % et 95 % par défaut) et **fréquence d'actualisation**.
 - **Raccourci ⌥⌘J** pour afficher ou masquer le widget de n'importe où.
+- **Widget sous l'icône** : un clic sur l'icône l'ouvre juste en dessous, le menu passe au clic droit.
+- **Alerte de remise à zéro** et **pas d'alerte la nuit**.
+- **Semaines passées** : la conso finale de chaque semaine et la moyenne.
 
 ## Installer
 
@@ -71,7 +74,7 @@ brew uninstall jauge-conso
 
 ## Données
 
-Toutes les 5 minutes (réglable), l'app lance `claude -p "/usage"` et `claude auth status` sur ton Mac et lit le résultat. Elle ne lit pas ton jeton de connexion et n'envoie ni ta consommation ni ton compte ailleurs. Sa seule connexion directe est la vérification de version auprès de l'API GitHub.
+Toutes les 5 minutes (réglable), sauf écran verrouillé, l'app lance `claude -p "/usage"` et `claude auth status` sur ton Mac et lit le résultat. Elle ne lit pas ton jeton de connexion et n'envoie ni ta consommation ni ton compte ailleurs. Sa seule connexion directe est la vérification de version auprès de l'API GitHub.
 
 ## Participer
 

@@ -50,11 +50,21 @@ enum Reading {
 var french = Locale.preferredLanguages.first?.hasPrefix("fr") ?? false
 func tr(_ fr: String, _ en: String) -> String { french ? fr : en }
 
+/// Formateurs gardés d'un affichage à l'autre : en créer un est coûteux, et le widget en demande plusieurs par seconde.
+private var formatters: [String: DateFormatter] = [:]
+private let formattersLock = NSLock()
+
 func localDate(_ date: Date, _ template: String) -> String {
-    let f = DateFormatter()
     // En anglais, la langue est forcée mais la région du Mac garde son format d'heure (12 h ou 24 h).
-    f.locale = Locale(identifier: french ? "fr_FR" : "en_" + (Locale.current.region?.identifier ?? "US"))
+    let locale = french ? "fr_FR" : "en_" + (Locale.current.region?.identifier ?? "US")
+    formattersLock.lock()
+    defer { formattersLock.unlock() }
+    let key = locale + "|" + template
+    if let f = formatters[key] { return f.string(from: date) }
+    let f = DateFormatter()
+    f.locale = Locale(identifier: locale)
     f.setLocalizedDateFormatFromTemplate(template)
+    formatters[key] = f
     return f.string(from: date)
 }
 func hour(_ d: Date) -> String { localDate(d, "jmm") }
@@ -140,6 +150,26 @@ func describe(_ l: Limit) -> String {
     l.name + tr(" : ", ": ") + percent(l.pct) + (l.reset.map { ", " + resetText($0) } ?? "")
 }
 
+/// Heures calmes : de `from` h à `to` h, en passant minuit si besoin (22 h à 8 h).
+func isQuiet(_ date: Date, from: Int, to: Int) -> Bool {
+    guard from != to else { return false }
+    let h = Calendar.current.component(.hour, from: date)
+    return from < to ? (h >= from && h < to) : (h >= from || h < to)
+}
+
+/// Semaine terminée à archiver, [début, pourcentage final], quand la fenêtre de la semaine a changé entre deux relevés.
+func finishedWeek(old: Limit?, new: Limit?, history: [[Double]], now: Date) -> [Double]? {
+    guard let o = old, let r = o.reset, o.span > 0, let n = new else { return nil }
+    if let next = n.reset {
+        guard abs(next.timeIntervalSince(r)) > 3600 else { return nil }
+    } else if r > now {
+        return nil
+    }
+    let start = r.addingTimeInterval(-o.span).timeIntervalSince1970
+    let seen = history.filter { $0.count == 2 && $0[0] >= start && $0[0] <= r.timeIntervalSince1970 }.map { $0[1] }
+    return [start, ([o.pct] + seen).max() ?? o.pct]
+}
+
 /// Palier d'alerte atteint : 0, le premier seuil ou le second.
 func alertStep(_ pct: Double, low: Int, high: Int) -> Int {
     pct >= Double(high) ? high : pct >= Double(low) ? low : 0
@@ -168,12 +198,16 @@ func pace(_ l: Limit, now: Date) -> Pace {
 // MARK: - Lecture via Claude Code
 
 // Commandes locales : aucun appel de modèle, et l'app ne lit jamais le jeton de connexion.
+// JAUGE_CLAUDE : chemin trouvé lors d'une lecture précédente, pour éviter d'ouvrir un shell de connexion à chaque fois.
 let findClaude = #"""
-C=""
-for p in "$HOME/.local/bin/claude" /opt/homebrew/bin/claude /usr/local/bin/claude "$HOME/.claude/local/claude"; do
-  [ -x "$p" ] && C="$p" && break
-done
-[ -z "$C" ] && C=$(/bin/zsh -lic 'whence -p claude' </dev/null 2>/dev/null | tail -n 1)
+C="${JAUGE_CLAUDE:-}"
+[ -x "$C" ] || C=""
+if [ -z "$C" ]; then
+  for p in "$HOME/.local/bin/claude" /opt/homebrew/bin/claude /usr/local/bin/claude "$HOME/.claude/local/claude"; do
+    [ -x "$p" ] && C="$p" && break
+  done
+  [ -z "$C" ] && C=$(/bin/zsh -lic 'whence -p claude' </dev/null 2>/dev/null | tail -n 1)
+fi
 [ -x "$C" ] || { echo NOCLI; exit 0; }
 export PATH="$(dirname "$C"):/opt/homebrew/bin:/usr/local/bin:$PATH"
 cd "${TMPDIR:-/tmp}"
@@ -181,14 +215,19 @@ cd "${TMPDIR:-/tmp}"
 """#
 let accountCommand = findClaude + #"exec "$C" auth status"#
 let usageCommand = findClaude + #"""
+echo "CLAUDE=$C"
 exec "$C" -p "/usage" --output-format json --no-session-persistence --setting-sources user --strict-mcp-config --settings '{"disableAllHooks":true}'
 """#
+
+/// Chemin de Claude Code trouvé par la dernière lecture.
+var claudePath: String?
 
 /// Lance une commande et rend sa sortie. Au-delà du délai, elle est arrêtée.
 func run(_ command: String, timeout seconds: Double) throws -> String {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/bin/sh")
     process.arguments = ["-c", command]
+    if let path = claudePath { process.environment = ProcessInfo.processInfo.environment.merging(["JAUGE_CLAUDE": path]) { $1 } }
     let pipe = Pipe()
     process.standardOutput = pipe
     process.standardError = pipe
@@ -228,8 +267,14 @@ func fetchUsage() -> Reading {
         return .fail(tr("Claude Code est introuvable sur ce Mac. Installe-le, connecte-toi avec /login, puis actualise.",
                         "Claude Code isn't on this Mac. Install it, sign in with /login, then refresh."))
     }
-    var text = output
-    for line in output.components(separatedBy: "\n") where line.hasPrefix("{") {
+    var lines = output.components(separatedBy: "\n")
+    if let first = lines.first, first.hasPrefix("CLAUDE=") {
+        let path = String(first.dropFirst(7))
+        claudePath = path.isEmpty ? nil : path
+        lines.removeFirst()
+    }
+    var text = lines.joined(separator: "\n")
+    for line in lines where line.hasPrefix("{") {
         if let json = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
            let result = json["result"] as? String { text = result }
     }
@@ -331,98 +376,6 @@ final class Model: ObservableObject {
     }
 }
 
-/// Image de la barre des menus : « 5h [ 23 % ]  7j [ 41 % ] ».
-/// Image « template » : macOS la colore selon le thème de la barre des menus.
-func menuBarImage(_ items: [(label: String, pct: Double)]) -> NSImage {
-    let pill = CGSize(width: 42, height: 15), labelWidth: CGFloat = 17, gap: CGFloat = 8
-    let width = CGFloat(items.count) * (labelWidth + pill.width + gap) - gap
-    let image = NSImage(size: NSSize(width: width, height: 18), flipped: false) { _ in
-        guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-        func line(_ text: String, _ size: CGFloat) -> CTLine {
-            let font = NSFont.monospacedDigitSystemFont(ofSize: size, weight: .semibold)
-            return CTLineCreateWithAttributedString(
-                NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: NSColor.black]))
-        }
-        // Calque isolé : le texte évidé ne perce que la barre, pas le fond.
-        ctx.beginTransparencyLayer(auxiliaryInfo: nil)
-        ctx.textMatrix = .identity
-        var x: CGFloat = 0
-        for item in items {
-            ctx.textPosition = CGPoint(x: x, y: 5.5)
-            CTLineDraw(line(item.label, 10), ctx)
-
-            let rect = CGRect(x: x + labelWidth, y: 1.5, width: pill.width, height: pill.height)
-            let filled = rect.width * CGFloat(min(100, max(0, item.pct)) / 100)
-            let number = line(percent(item.pct), 10.5)
-            let origin = CGPoint(x: rect.midX - CGFloat(CTLineGetTypographicBounds(number, nil, nil, nil)) / 2, y: 5.5)
-
-            ctx.saveGState()
-            ctx.addPath(CGPath(roundedRect: rect, cornerWidth: 4.5, cornerHeight: 4.5, transform: nil))
-            ctx.clip()
-            let full = CGRect(x: rect.minX, y: rect.minY, width: filled, height: rect.height)
-            let empty = CGRect(x: rect.minX + filled, y: rect.minY, width: rect.width - filled, height: rect.height)
-            ctx.saveGState()
-            ctx.clip(to: empty)
-            ctx.setFillColor(CGColor(gray: 0, alpha: 0.25))
-            ctx.fill(empty)
-            ctx.textPosition = origin
-            CTLineDraw(number, ctx)
-            ctx.restoreGState()
-            ctx.saveGState()
-            ctx.clip(to: full)
-            ctx.setFillColor(CGColor(gray: 0, alpha: 1))
-            ctx.fill(full)
-            ctx.setBlendMode(.destinationOut)
-            ctx.textPosition = origin
-            CTLineDraw(number, ctx)
-            ctx.restoreGState()
-            ctx.restoreGState()
-            x += labelWidth + pill.width + gap
-        }
-        ctx.endTransparencyLayer()
-        return true
-    }
-    image.isTemplate = true
-    return image
-}
-
-/// Variante « anneaux » : « 5h ◔  7j ◑ », un cercle qui se remplit par limite.
-func menuBarRings(_ items: [(label: String, pct: Double)]) -> NSImage {
-    let labelWidth: CGFloat = 17, ring: CGFloat = 13, gap: CGFloat = 8, lineWidth: CGFloat = 2.2
-    let width = CGFloat(items.count) * (labelWidth + ring + gap) - gap
-    let image = NSImage(size: NSSize(width: width, height: 18), flipped: false) { _ in
-        guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-        let font = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .semibold)
-        ctx.textMatrix = .identity
-        ctx.setLineWidth(lineWidth)
-        ctx.setLineCap(.round)
-        var x: CGFloat = 0
-        for item in items {
-            ctx.textPosition = CGPoint(x: x, y: 5.5)
-            CTLineDraw(CTLineCreateWithAttributedString(
-                NSAttributedString(string: item.label, attributes: [.font: font, .foregroundColor: NSColor.black])), ctx)
-
-            let center = CGPoint(x: x + labelWidth + ring / 2, y: 9)
-            let radius = (ring - lineWidth) / 2
-            ctx.setStrokeColor(CGColor(gray: 0, alpha: 0.25))
-            ctx.addArc(center: center, radius: radius, startAngle: 0, endAngle: 2 * .pi, clockwise: false)
-            ctx.strokePath()
-            let fraction = CGFloat(min(100, max(0, item.pct)) / 100)
-            if fraction > 0 {
-                // Part du haut et tourne dans le sens des aiguilles d'une montre.
-                ctx.setStrokeColor(CGColor(gray: 0, alpha: 1))
-                ctx.addArc(center: center, radius: radius, startAngle: .pi / 2,
-                           endAngle: .pi / 2 - 2 * .pi * fraction, clockwise: true)
-                ctx.strokePath()
-            }
-            x += labelWidth + ring + gap
-        }
-        return true
-    }
-    image.isTemplate = true
-    return image
-}
-
 final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
@@ -433,7 +386,7 @@ final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
 // MARK: - App
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let model = Model()
     private let presenter = NotificationPresenter()
     private let store = UserDefaults.standard
@@ -448,6 +401,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var loginApplied = true
     private var applyPending = false
     private var updating = false
+    private let menu = NSMenu()
+    private var popover: NSPopover?
+    private var asleep = false
+    private var accountChecked: Date?
+    private var updateTimer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         store.register(defaults: ["floating": true, "alerts": true, "visible": true,
@@ -455,7 +413,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                   "look": "verre", "accent": "bleu", "compact": false, "showChart": true, "opacity": 1.0,
                                   "widgetSession": true, "widgetWeek": true, "widgetModel": true,
                                   "menuSession": true, "menuWeek": true, "alertLow": 80, "alertHigh": 95,
-                                  "refreshMinutes": 5, "hotkey": true])
+                                  "refreshMinutes": 5, "hotkey": true, "resetAlerts": true, "popover": false,
+                                  "quiet": false, "quietFrom": 22, "quietTo": 8])
         if let data = store.data(forKey: "limits"), let saved = try? JSONDecoder().decode([Limit].self, from: data) {
             model.limits = saved
             model.updated = store.object(forKey: "updated") as? Date
@@ -465,6 +424,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         status.button?.image = NSImage(systemSymbolName: "gauge", accessibilityDescription: "Jauge de conso")
+        status.button?.target = self
+        status.button?.action = #selector(statusClicked)
+        status.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        menu.delegate = self
 
         host = HostView(rootView: CardView(model: model,
                                            refresh: { [weak self] in self?.refresh() },
@@ -504,11 +467,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged),
                                                name: UserDefaults.didChangeNotification, object: store)
         refresh()
-        Timer.scheduledTimer(timeInterval: 30, target: self, selector: #selector(update), userInfo: nil, repeats: true)
+        updateTimer = Timer.scheduledTimer(timeInterval: 30, target: self, selector: #selector(update), userInfo: nil, repeats: true)
+        updateTimer?.tolerance = 5
         // Utilisé par la CI pour vérifier que l'app sait se remplacer elle-même.
         if CommandLine.arguments.contains("--relaunch") { try? relaunch() }
-        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(refresh),
-                                                          name: NSWorkspace.didWakeNotification, object: nil)
+        watchSleep()
     }
 
     /// Les réglages changent souvent par rafales (curseur d'opacité) : on les applique une fois par tour de boucle.
@@ -526,7 +489,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             timerMinutes = refreshMinutes
             timer?.invalidate()
             timer = Timer.scheduledTimer(timeInterval: Double(timerMinutes * 60), target: self,
-                                         selector: #selector(refresh), userInfo: nil, repeats: true)
+                                         selector: #selector(tick), userInfo: nil, repeats: true)
+            // macOS peut regrouper ce réveil avec d'autres : moins de réveils du processeur.
+            timer?.tolerance = Double(timerMinutes * 6)
         }
         if store.bool(forKey: "hotkey") { hotKey.register() } else { hotKey.unregister() }
         let login = store.bool(forKey: "login")
@@ -543,6 +508,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         checkedUpdates = check
         applyLevel()
         panel.alphaValue = CGFloat(min(1, max(0.3, store.double(forKey: "opacity"))))
+        status.menu = store.bool(forKey: "popover") ? nil : menu
+        if !store.bool(forKey: "popover") { popover?.performClose(nil) }
         update()
     }
 
@@ -556,39 +523,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         checkForUpdate()
         guard !model.busy else { return }
         model.busy = true
+        // Le compte change rarement : une lecture par heure suffit.
+        let readAccount = store.string(forKey: "account") == nil || accountChecked.map { -$0.timeIntervalSinceNow > 3600 } ?? true
+        if readAccount { accountChecked = Date() }
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let reading = fetchUsage()
-            let account = fetchAccount()
-            DispatchQueue.main.async { [weak self] in self?.apply(reading, account: account) }
+            let account = readAccount ? fetchAccount() : nil
+            DispatchQueue.main.async { [weak self] in self?.apply(reading, account: account, readAccount: readAccount) }
         }
-    }
-
-    /// Au plus une vérification par jour.
-    private func checkForUpdate() {
-        guard store.bool(forKey: "checkUpdates") else { return }
-        if let last = store.object(forKey: "lastUpdateCheck") as? Date,
-           abs(Date().timeIntervalSince(last)) < 86400 { return }
-        store.set(Date(), forKey: "lastUpdateCheck")
-        fetchLatestVersion { [weak self] version in
-            DispatchQueue.main.async { [weak self] in self?.found(version) }
-        }
-    }
-
-    private func found(_ version: String?) {
-        guard let version = version else { return }
-        store.set(version, forKey: "latestVersion")
-        if isNewer(version, than: appVersion), store.string(forKey: "notifiedVersion") != version {
-            store.set(version, forKey: "notifiedVersion")
-            notify("update-" + version, tr("Jauge Conso \(version) est disponible", "Jauge Conso \(version) is available"),
-                   tr("Ouvre le menu de la jauge pour l'installer.", "Open the gauge menu to install it."))
-        }
-        update()
-    }
-
-    private var availableVersion: String? {
-        guard store.bool(forKey: "checkUpdates"), let v = store.string(forKey: "latestVersion"),
-              isNewer(v, than: appVersion) else { return nil }
-        return v
     }
 
     private func notify(_ id: String, _ title: String, _ body: String) {
@@ -599,11 +541,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
     }
 
-    private func apply(_ reading: Reading, account: String?) {
+    private func apply(_ reading: Reading, account: String?, readAccount: Bool) {
         model.busy = false
-        store.set(account, forKey: "account")
+        if readAccount { store.set(account, forKey: "account") }
         switch reading {
         case .ok(let limits):
+            archive(limits)
             model.limits = limits
             model.updated = Date()
             model.message = nil
@@ -628,8 +571,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         store.set(history, forKey: "history")
     }
 
+    private var quietNow: Bool {
+        store.bool(forKey: "quiet") && isQuiet(Date(), from: store.integer(forKey: "quietFrom"), to: store.integer(forKey: "quietTo"))
+    }
+
     private func alert(_ limits: [Limit]) {
-        guard store.bool(forKey: "alerts") else { return }
+        // Pendant les heures calmes, rien n'est marqué comme envoyé : l'alerte partira à la fin de la pause.
+        guard store.bool(forKey: "alerts"), !quietNow else { return }
         var sent = store.dictionary(forKey: "sent") as? [String: Int] ?? [:]
         let today = Date().timeIntervalSince1970 / 3600
         sent = sent.filter { (Double($0.key.components(separatedBy: "|").last ?? "") ?? 0) > today - 24 }
@@ -675,12 +623,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if stale, let updated = model.updated { summary += tr(" (ancien relevé : ", " (old reading: ") + day(updated) + ")" }
         status.button?.toolTip = tr("Consommation Claude ", "Claude usage ") + summary
         status.button?.setAccessibilityLabel(tr("Consommation Claude ", "Claude usage ") + summary)
-        status.menu = buildMenu(limits)
+        checkResets()
         DispatchQueue.main.async { [weak self] in self?.fit() }
     }
 
-    private func buildMenu(_ limits: [Limit]) -> NSMenu {
-        let menu = NSMenu()
+    /// Le menu n'est construit qu'au moment où il s'ouvre.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        fill(menu, model.current)
+    }
+
+    private func fill(_ menu: NSMenu, _ limits: [Limit]) {
         func add(_ title: String, _ action: Selector?, on: Bool? = nil, key: String = "") {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
             if action != nil { item.target = self }
@@ -714,7 +667,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         add(tr("Quitter", "Quit"), #selector(quit), key: "q")
         menu.addItem(.separator())
         add("Jauge Conso " + appVersion, nil)
-        return menu
     }
 
     /// Ajuste la hauteur au contenu en gardant le coin supérieur droit en place.
@@ -754,6 +706,129 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
         settings?.makeKeyAndOrderFront(nil)
     }
+    @objc private func openUsage() {
+        if let url = URL(string: "https://claude.ai/settings/usage") { NSWorkspace.shared.open(url) }
+    }
+    @objc private func quit() { NSApp.terminate(nil) }
+}
+
+// MARK: - Veille, popover, remises à zéro, semaines passées
+
+extension AppDelegate {
+    /// Lecture programmée : rien pendant que l'écran est verrouillé ou éteint, personne ne regarde.
+    @objc fileprivate func tick() {
+        if !asleep { refresh() }
+    }
+
+    fileprivate func watchSleep() {
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.addObserver(self, selector: #selector(sleeping), name: NSWorkspace.screensDidSleepNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(awake), name: NSWorkspace.screensDidWakeNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(awake), name: NSWorkspace.didWakeNotification, object: nil)
+        let screen = DistributedNotificationCenter.default()
+        screen.addObserver(self, selector: #selector(sleeping), name: Notification.Name("com.apple.screenIsLocked"), object: nil)
+        screen.addObserver(self, selector: #selector(awake), name: Notification.Name("com.apple.screenIsUnlocked"), object: nil)
+    }
+
+    @objc private func sleeping() { asleep = true }
+
+    @objc private func awake() {
+        let wasAsleep = asleep
+        asleep = false
+        if wasAsleep || isStale(model.updated, now: Date()) { refresh() }
+    }
+
+    /// En mode popover, un clic ouvre le widget sous l'icône ; clic droit ou Ctrl-clic ouvre le menu.
+    @objc fileprivate func statusClicked() {
+        guard let button = status.button else { return }
+        let event = NSApp.currentEvent
+        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
+            status.menu = menu
+            button.performClick(nil)
+            status.menu = nil
+            return
+        }
+        if popover == nil {
+            let card = CardView(model: model, refresh: { [weak self] in self?.refresh() },
+                                hide: { [weak self] in self?.popover?.performClose(nil) }, bare: true)
+            let hosting = NSHostingController(rootView: card)
+            hosting.sizingOptions = [.preferredContentSize]
+            let pop = NSPopover()
+            pop.contentViewController = hosting
+            pop.behavior = .transient
+            popover = pop
+        }
+        guard let pop = popover else { return }
+        if pop.isShown {
+            pop.performClose(nil)
+        } else {
+            pop.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            pop.contentViewController?.view.window?.makeKey()
+        }
+    }
+
+    /// Prévient quand une limite qui avait déclenché une alerte repart de zéro, dans la demi-heure qui suit.
+    fileprivate func checkResets() {
+        guard store.bool(forKey: "alerts"), store.bool(forKey: "resetAlerts") else { return }
+        let now = Date(), low = Double(store.integer(forKey: "alertLow"))
+        var sent = store.dictionary(forKey: "sent") as? [String: Int] ?? [:]
+        var changed = false
+        for l in model.limits {
+            guard let reset = l.reset, reset <= now, now.timeIntervalSince(reset) < 1800, l.pct >= low else { continue }
+            let key = "reset " + l.id + "|" + String(Int((reset.timeIntervalSince1970 / 3600).rounded()))
+            guard sent[key] == nil else { continue }
+            sent[key] = 1
+            changed = true
+            if !quietNow {
+                notify(key, l.name + tr(" : de nouveau à 0 %", ": back to 0%"),
+                       tr("Tu peux reprendre. La fenêtre précédente avait atteint ", "You can pick up again. The previous window reached ") + percent(l.pct) + ".")
+            }
+        }
+        if changed { store.set(sent, forKey: "sent") }
+    }
+
+    /// Garde la conso finale de chaque semaine terminée (6 mois), pour les Réglages.
+    fileprivate func archive(_ limits: [Limit]) {
+        guard let week = finishedWeek(old: model.limits.first { $0.kind == "week" }, new: limits.first { $0.kind == "week" },
+                                      history: model.history, now: Date()) else { return }
+        var weeks = store.array(forKey: "weeks") as? [[Double]] ?? []
+        if let last = weeks.last, last.count == 2, abs(last[0] - week[0]) < 86400 { return }
+        weeks.append(week)
+        store.set(Array(weeks.suffix(26)), forKey: "weeks")
+    }
+}
+
+// MARK: - Mises à jour de l'app
+
+extension AppDelegate {
+    /// Au plus une vérification par jour.
+    private func checkForUpdate() {
+        guard store.bool(forKey: "checkUpdates") else { return }
+        if let last = store.object(forKey: "lastUpdateCheck") as? Date,
+           abs(Date().timeIntervalSince(last)) < 86400 { return }
+        store.set(Date(), forKey: "lastUpdateCheck")
+        fetchLatestVersion { [weak self] version in
+            DispatchQueue.main.async { [weak self] in self?.found(version) }
+        }
+    }
+
+    private func found(_ version: String?) {
+        guard let version = version else { return }
+        store.set(version, forKey: "latestVersion")
+        if isNewer(version, than: appVersion), store.string(forKey: "notifiedVersion") != version {
+            store.set(version, forKey: "notifiedVersion")
+            notify("update-" + version, tr("Jauge Conso \(version) est disponible", "Jauge Conso \(version) is available"),
+                   tr("Ouvre le menu de la jauge pour l'installer.", "Open the gauge menu to install it."))
+        }
+        update()
+    }
+
+    private var availableVersion: String? {
+        guard store.bool(forKey: "checkUpdates"), let v = store.string(forKey: "latestVersion"),
+              isNewer(v, than: appVersion) else { return nil }
+        return v
+    }
+
     @objc private func showUpdate() {
         guard let version = availableVersion else { return }
         let box = NSAlert()
@@ -803,119 +878,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(updateCommand, forType: .string)
         }
-    }
-    @objc private func openUsage() {
-        if let url = URL(string: "https://claude.ai/settings/usage") { NSWorkspace.shared.open(url) }
-    }
-    @objc private func quit() { NSApp.terminate(nil) }
-}
-
-// MARK: - Démarrage
-
-func selfTest() -> Bool {
-    let iso = ISO8601DateFormatter()
-    let now = iso.date(from: "2026-12-17T16:55:00Z")!
-    let dates = [("Dec 20 at 6:59am (UTC)", "2026-12-20T06:59:00Z"), ("Jan 2 at 8pm (Europe/Paris)", "2027-01-02T19:00:00Z"),
-                 ("7:30pm (Europe/Paris)", "2026-12-17T18:30:00Z"), ("2am (Europe/Paris)", "2026-12-18T01:00:00Z")]
-    for (text, expected) in dates where parseReset(text, now: now) != iso.date(from: expected) {
-        print("Échec du test : \(text)")
-        return false
-    }
-    let sample = "Current week (all models): 41% used · resets Dec 20 at 8am (Europe/Paris)\nCurrent session: 23% used · resets 7:30pm (Europe/Paris)\nCurrent week (Opus): 8% used\n91% of your usage was at >150k context"
-    for (language, expected) in [(true, ["Session 23", "Semaine 41", "Semaine, Opus 8"]), (false, ["Session 23", "Week 41", "Week, Opus 8"])] {
-        french = language
-        let names = parseUsage(sample, now: now).map { "\($0.name) \(Int($0.pct))" }
-        if names != expected {
-            print("Échec du test : \(names)")
-            return false
-        }
-    }
-    let accounts = parseAccount(#"{"loggedIn": true, "email": "a@b.fr", "orgName": "a@b.fr's Organization"}"#) == "a@b.fr"
-        && parseAccount(#"{"loggedIn": true, "email": "a@b.fr", "orgName": "Équipe"}"#) == "a@b.fr · Équipe"
-        && parseAccount(#"{"loggedIn": false}"#) == nil && parseAccount("NOCLI") == nil
-    if !accounts {
-        print("Échec du test : lecture du compte")
-        return false
-    }
-    func session(_ pct: Double, elapsedHours: Double) -> Limit {
-        Limit(id: "s", name: "Session", pct: pct, reset: now.addingTimeInterval((5 - elapsedHours) * 3600), span: 5 * 3600)
-    }
-    // 70 % en 2 h : limite dans 51 min. 50 % en 2 h : dans 2 h. 30 % en 2 h : jamais.
-    let soon = hitSoon(session(70, elapsedHours: 2), now: now).map { Int($0.timeIntervalSince(now) / 60) }
-    if soon != 51 || hitSoon(session(50, elapsedHours: 2), now: now) != nil || hitSoon(session(30, elapsedHours: 2), now: now) != nil
-        || isStale(now.addingTimeInterval(-600), now: now) || !isStale(now.addingTimeInterval(-1000), now: now) || !isStale(nil, now: now) {
-        print("Échec du test : rythme ou ancien relevé")
-        return false
-    }
-    let kinds = parseUsage(sample, now: now).map { $0.kind } == ["session", "week", "model"]
-        && alertStep(79, low: 80, high: 95) == 0 && alertStep(80, low: 80, high: 95) == 80
-        && alertStep(96, low: 70, high: 90) == 90
-    if !kinds {
-        print("Échec du test : types de jauges ou seuils d'alerte")
-        return false
-    }
-    let versions = isNewer("1.10.0", than: "1.9") && isNewer("1.1.0", than: "1.0") && !isNewer("1.1", than: "1.1.0")
-        && !isNewer("1.0.9", than: "1.1.0") && cleanVersion("v1.2.0") == "1.2.0" && cleanVersion("v1.2; rm") == nil
-    if !versions { print("Échec du test : comparaison de versions") }
-    return versions
-}
-
-/// Image du README : la vraie interface, avec des valeurs d'exemple.
-@MainActor
-func renderPreview(to path: String) -> Bool {
-    let now = Date(), week: TimeInterval = 168 * 3600
-    let model = Model()
-    model.now = now
-    model.updated = now
-    model.message = nil
-    model.limits = [
-        Limit(id: "s", name: "Session", pct: 42, reset: now.addingTimeInterval(2.2 * 3600), span: 5 * 3600),
-        Limit(id: "Current week (all models)", name: tr("Semaine", "Week"), pct: 61, reset: now.addingTimeInterval(50 * 3600), span: week),
-        Limit(id: "Current week (Opus)", name: tr("Semaine, Opus", "Week, Opus"), pct: 78, reset: now.addingTimeInterval(50 * 3600), span: week)
-    ]
-    // Une semaine commencée il y a 118 h, avec des jours plus ou moins chargés.
-    let start = now.addingTimeInterval(50 * 3600 - week).timeIntervalSince1970
-    model.history = [(10, 4), (24, 9), (30, 17), (48, 22), (56, 33), (72, 38), (80, 47), (96, 51), (104, 57)].map {
-        [start + $0.0 * 3600, $0.1]
-    }
-    let bar = menuBarImage([(label: "5h", pct: 42), (label: tr("7j", "7d"), pct: 78)])
-    let view = VStack(spacing: 18) {
-        Image(nsImage: bar).renderingMode(.template).foregroundColor(.white)
-            .padding(.horizontal, 14).padding(.vertical, 5)
-            .background(RoundedRectangle(cornerRadius: 7).fill(Color(white: 0.16)))
-        CardView(model: model, refresh: {}, hide: {}, forcedLook: "nuit")
-    }
-    .padding(28)
-    let renderer = ImageRenderer(content: view)
-    renderer.scale = 2
-    guard let image = renderer.cgImage,
-          let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { return false }
-    return (try? png.write(to: URL(fileURLWithPath: path))) != nil
-}
-
-@main
-enum Main {
-    @MainActor static func main() {
-        let args = CommandLine.arguments
-        if let i = args.firstIndex(of: "--lang"), i + 1 < args.count { french = args[i + 1] == "fr" }
-        if let i = args.firstIndex(of: "--render"), i + 1 < args.count { exit(renderPreview(to: args[i + 1]) ? 0 : 1) }
-        if args.contains("--version") { print(appVersion); exit(0) }
-        if args.contains("--selftest") { exit(selfTest() ? 0 : 1) }
-        if args.contains("--unregister") { try? SMAppService.mainApp.unregister(); exit(0) }
-        if args.contains("--print") {
-            switch fetchUsage() {
-            case .ok(let limits):
-                for l in limits { print("  " + describe(l)) }
-                exit(0)
-            case .fail(let text):
-                print("  " + text)
-                exit(1)
-            }
-        }
-        let app = NSApplication.shared
-        let delegate = AppDelegate()
-        app.delegate = delegate
-        app.setActivationPolicy(.accessory)
-        withExtendedLifetime(delegate) { app.run() }
     }
 }
