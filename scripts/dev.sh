@@ -7,9 +7,10 @@ scripts/build.sh
 
 APP="build/Jauge Conso.app"
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp build/JaugeConso "$APP/Contents/MacOS/"
 cp Info.plist "$APP/Contents/"
+cp AppIcon.icns "$APP/Contents/Resources/"
 codesign --force --sign - "$APP"
 
 pkill -x JaugeConso || true
