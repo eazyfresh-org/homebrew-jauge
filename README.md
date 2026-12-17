@@ -17,6 +17,16 @@ Ta consommation Claude dans la barre des menus du Mac : session de 5 h, limites 
 
 Outil non officiel, sans lien avec Anthropic.
 
+## Personnaliser
+
+Menu de la jauge, puis « Réglages… » (Cmd + ,) :
+
+- **Apparence du widget** : Liquid Glass sur macOS 26, verre dépoli sur les versions d'avant (les deux suivent le mode clair ou sombre), ou le bleu nuit d'origine.
+- **Couleur des barres**, **affichage compact**, **courbe de la semaine** et **opacité**.
+- **Jauges affichées** dans le widget et dans la barre des menus, et style de l'icône.
+- **Seuils d'alerte** (80 % et 95 % par défaut) et **fréquence d'actualisation**.
+- **Raccourci ⌥⌘J** pour afficher ou masquer le widget de n'importe où.
+
 ## Installer
 
 ```bash
@@ -36,7 +46,7 @@ Une fois par jour, l'app regarde si une nouvelle version est publiée ici. Si ou
 brew update && brew install eazyfresh-org/jauge/jauge-conso && jauge-conso
 ```
 
-La dernière commande est nécessaire : elle remplace l'app en cours par la nouvelle. La vérification se désactive dans le menu.
+La dernière commande est nécessaire : elle remplace l'app en cours par la nouvelle. La vérification se désactive dans les réglages.
 
 ## Problèmes fréquents
 
@@ -46,7 +56,7 @@ La dernière commande est nécessaire : elle remplace l'app en cours par la nouv
 
 **Les chiffres ne sont pas ceux attendus.** L'app lit le compte connecté à Claude Code, qui peut être différent de celui de l'app Claude. Le menu de la jauge affiche le compte suivi. Pour en changer : `claude auth login`, puis « Actualiser ».
 
-**La jauge est grisée.** Les chiffres ont plus de 15 minutes, car l'app n'arrive plus à les lire. Le widget affiche la raison.
+**La jauge est grisée.** Les chiffres ont plus de 15 minutes (ou trois actualisations manquées), car l'app n'arrive plus à les lire. Le widget affiche la raison.
 
 **macOS bloque l'app.** Elle n'est pas signée par un développeur Apple. Sur un Mac d'entreprise, un outil de sécurité peut la refuser : vois avec l'équipe qui gère ton poste.
 
@@ -61,7 +71,7 @@ brew uninstall jauge-conso
 
 ## Données
 
-Toutes les 5 minutes, l'app lance `claude -p "/usage"` et `claude auth status` sur ton Mac et lit le résultat. Elle ne lit pas ton jeton de connexion et n'envoie ni ta consommation ni ton compte ailleurs. Sa seule connexion directe est la vérification de version auprès de l'API GitHub.
+Toutes les 5 minutes (réglable), l'app lance `claude -p "/usage"` et `claude auth status` sur ton Mac et lit le résultat. Elle ne lit pas ton jeton de connexion et n'envoie ni ta consommation ni ton compte ailleurs. Sa seule connexion directe est la vérification de version auprès de l'API GitHub.
 
 ## Participer
 
