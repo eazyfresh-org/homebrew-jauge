@@ -1,0 +1,17 @@
+# Contribuer
+
+1. Crée une branche : `git switch -c ma-modif`
+2. Modifie le code. Toute l'app est dans `JaugeConso.swift`.
+3. Vérifie que ça compile : `scripts/build.sh`
+4. Essaie-la : `open "build/Jauge Conso.app"` (quitte d'abord la version installée depuis son menu)
+5. Décris ton changement dans `CHANGELOG.md`, sous la prochaine version.
+6. Pousse ta branche et ouvre une PR : `git push -u origin ma-modif`
+
+**À savoir**
+
+- Chaque texte affiché existe en deux langues : `tr("français", "English")`.
+- Modifie la formule Homebrew dans `packaging/jauge-conso.rb`, jamais dans `Formula/` : ce fichier est généré à la publication.
+- Ne change pas le numéro de version : `scripts/release.sh` s'en charge.
+- L'app ne doit jamais lire de jeton de connexion ni envoyer la consommation ailleurs.
+
+Une PR est fusionnée quand le contrôle `build` est vert et qu'elle est approuvée.

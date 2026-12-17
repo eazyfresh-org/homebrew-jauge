@@ -2,6 +2,11 @@
 # Copie l'app dans ~/Applications (chemin stable pour l'ouverture au démarrage) et la lance.
 set -euo pipefail
 
+case "$(defaults read -g AppleLanguages 2>/dev/null | sed -n 2p)" in
+  *fr*) say() { echo "$1"; } ;;
+  *)    say() { echo "$2"; } ;;
+esac
+
 stop_app() {
   pkill -x JaugeConso || return 0
   for _ in 1 2 3 4 5 6 7 8 9 10; do
@@ -20,12 +25,12 @@ case "${1:-}" in
       cp -R "$SRC" "$APP"
       chmod -R u+w "$APP"
       open "$APP"
-      echo "Jauge Conso est lancée : regarde la barre des menus." ;;
+      say "Jauge Conso est lancée : regarde la barre des menus." "Jauge Conso is running: look in the menu bar." ;;
   --print|--version) exec "$SRC/Contents/MacOS/JaugeConso" "$1" ;;
-  --desinstaller)
+  --uninstall|--desinstaller)
       stop_app
       if [ -x "$BIN" ]; then "$BIN" --unregister || true; fi
       rm -rf "$APP"
-      echo "App retirée. Termine avec : brew uninstall jauge-conso" ;;
-  *) echo "Usage : jauge-conso [--print | --version | --desinstaller]"; exit 1 ;;
+      say "App retirée. Termine avec : brew uninstall jauge-conso" "App removed. Finish with: brew uninstall jauge-conso" ;;
+  *) echo "Usage: jauge-conso [--print | --version | --uninstall]"; exit 1 ;;
 esac
