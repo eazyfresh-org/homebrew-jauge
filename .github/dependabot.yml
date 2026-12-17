@@ -1,0 +1,13 @@
+version: 2
+updates:
+  # Tient à jour les actions épinglées par SHA dans .github/workflows.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    # Laisse une semaine aux versions compromises pour être repérées avant de les proposer.
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
