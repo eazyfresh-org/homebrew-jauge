@@ -64,6 +64,36 @@ jobs:
           advanced-security: false
           annotations: true
 
+  # À chaque fusion dans main : publie la version en tête du changelog si elle n'existe pas encore.
+  # Le tag poussé relance ce workflow, dont le job « release » teste l'installation et crée la release.
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [build, lint]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    concurrency: publish
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: # zizmor: ignore[artipacked] la clé doit rester disponible pour le push
+          fetch-depth: 0
+          # Seule cette clé peut pousser sur main et créer un tag. Voir scripts/setup-release.sh.
+          ssh-key: ${{ secrets.RELEASE_KEY }}
+      - name: Publier la nouvelle version
+        run: |
+          version=$(scripts/next-version.sh)
+          if [ -z "$version" ]; then
+            echo "::notice::Aucune nouvelle version dans CHANGELOG.md : rien à publier."
+            exit 0
+          fi
+          scripts/set-version.sh "$version"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Version $version" -- Info.plist Formula/jauge-conso.rb
+          git tag -a "v$version" -m "Jauge Conso $version"
+          git push --atomic origin HEAD:main "v$version"
+          echo "::notice::Version $version envoyée."
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build

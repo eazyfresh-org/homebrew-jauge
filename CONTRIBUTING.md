@@ -11,7 +11,8 @@
 
 - Chaque texte affiché existe en deux langues : `tr("français", "English")`.
 - Modifie la formule Homebrew dans `packaging/jauge-conso.rb`, jamais dans `Formula/` : ce fichier est généré à la publication.
-- Ne change pas le numéro de version : `scripts/release.sh` s'en charge.
+- **Ajouter une section en tête de `CHANGELOG.md` (`## 1.4.0`) publie cette version dès la fusion.** Sans nouvelle section, rien n'est publié.
+- Ne change pas le numéro de version ailleurs : la publication s'en charge.
 - L'app ne doit jamais lire de jeton de connexion ni envoyer la consommation ailleurs.
 
 Une PR est fusionnée quand le contrôle `build` est vert et qu'elle est approuvée.
