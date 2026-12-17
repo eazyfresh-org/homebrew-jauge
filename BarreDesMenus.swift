@@ -1,0 +1,95 @@
+import AppKit
+
+// MARK: - Barre des menus
+
+/// Image de la barre des menus : « 5h [ 23 % ]  7j [ 41 % ] ».
+/// Image « template » : macOS la colore selon le thème de la barre des menus.
+func menuBarImage(_ items: [(label: String, pct: Double)]) -> NSImage {
+    let pill = CGSize(width: 42, height: 15), labelWidth: CGFloat = 17, gap: CGFloat = 8
+    let width = CGFloat(items.count) * (labelWidth + pill.width + gap) - gap
+    let image = NSImage(size: NSSize(width: width, height: 18), flipped: false) { _ in
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+        func line(_ text: String, _ size: CGFloat) -> CTLine {
+            let font = NSFont.monospacedDigitSystemFont(ofSize: size, weight: .semibold)
+            return CTLineCreateWithAttributedString(
+                NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: NSColor.black]))
+        }
+        // Calque isolé : le texte évidé ne perce que la barre, pas le fond.
+        ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+        ctx.textMatrix = .identity
+        var x: CGFloat = 0
+        for item in items {
+            ctx.textPosition = CGPoint(x: x, y: 5.5)
+            CTLineDraw(line(item.label, 10), ctx)
+
+            let rect = CGRect(x: x + labelWidth, y: 1.5, width: pill.width, height: pill.height)
+            let filled = rect.width * CGFloat(min(100, max(0, item.pct)) / 100)
+            let number = line(percent(item.pct), 10.5)
+            let origin = CGPoint(x: rect.midX - CGFloat(CTLineGetTypographicBounds(number, nil, nil, nil)) / 2, y: 5.5)
+
+            ctx.saveGState()
+            ctx.addPath(CGPath(roundedRect: rect, cornerWidth: 4.5, cornerHeight: 4.5, transform: nil))
+            ctx.clip()
+            let full = CGRect(x: rect.minX, y: rect.minY, width: filled, height: rect.height)
+            let empty = CGRect(x: rect.minX + filled, y: rect.minY, width: rect.width - filled, height: rect.height)
+            ctx.saveGState()
+            ctx.clip(to: empty)
+            ctx.setFillColor(CGColor(gray: 0, alpha: 0.25))
+            ctx.fill(empty)
+            ctx.textPosition = origin
+            CTLineDraw(number, ctx)
+            ctx.restoreGState()
+            ctx.saveGState()
+            ctx.clip(to: full)
+            ctx.setFillColor(CGColor(gray: 0, alpha: 1))
+            ctx.fill(full)
+            ctx.setBlendMode(.destinationOut)
+            ctx.textPosition = origin
+            CTLineDraw(number, ctx)
+            ctx.restoreGState()
+            ctx.restoreGState()
+            x += labelWidth + pill.width + gap
+        }
+        ctx.endTransparencyLayer()
+        return true
+    }
+    image.isTemplate = true
+    return image
+}
+
+/// Variante « anneaux » : « 5h ◔  7j ◑ », un cercle qui se remplit par limite.
+func menuBarRings(_ items: [(label: String, pct: Double)]) -> NSImage {
+    let labelWidth: CGFloat = 17, ring: CGFloat = 13, gap: CGFloat = 8, lineWidth: CGFloat = 2.2
+    let width = CGFloat(items.count) * (labelWidth + ring + gap) - gap
+    let image = NSImage(size: NSSize(width: width, height: 18), flipped: false) { _ in
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .semibold)
+        ctx.textMatrix = .identity
+        ctx.setLineWidth(lineWidth)
+        ctx.setLineCap(.round)
+        var x: CGFloat = 0
+        for item in items {
+            ctx.textPosition = CGPoint(x: x, y: 5.5)
+            CTLineDraw(CTLineCreateWithAttributedString(
+                NSAttributedString(string: item.label, attributes: [.font: font, .foregroundColor: NSColor.black])), ctx)
+
+            let center = CGPoint(x: x + labelWidth + ring / 2, y: 9)
+            let radius = (ring - lineWidth) / 2
+            ctx.setStrokeColor(CGColor(gray: 0, alpha: 0.25))
+            ctx.addArc(center: center, radius: radius, startAngle: 0, endAngle: 2 * .pi, clockwise: false)
+            ctx.strokePath()
+            let fraction = CGFloat(min(100, max(0, item.pct)) / 100)
+            if fraction > 0 {
+                // Part du haut et tourne dans le sens des aiguilles d'une montre.
+                ctx.setStrokeColor(CGColor(gray: 0, alpha: 1))
+                ctx.addArc(center: center, radius: radius, startAngle: .pi / 2,
+                           endAngle: .pi / 2 - 2 * .pi * fraction, clockwise: true)
+                ctx.strokePath()
+            }
+            x += labelWidth + ring + gap
+        }
+        return true
+    }
+    image.isTemplate = true
+    return image
+}

@@ -231,11 +231,14 @@ struct DragArea: NSViewRepresentable {
 /// Fond du widget : Liquid Glass sur macOS 26 et suivants, verre dépoli avant, ou le bleu nuit d'origine.
 struct CardBackground: ViewModifier {
     var glass: Bool
+    var bare = false
 
     @ViewBuilder
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
-        if !glass {
+        if bare {
+            content
+        } else if !glass {
             content.background(shape.fill(Color.sea))
         } else {
             // Le Liquid Glass demande le SDK de macOS 26 : un Mac plus ancien compile la version en verre dépoli.
@@ -258,12 +261,15 @@ struct CardView: View {
     var hide: () -> Void
     /// Apparence imposée, pour l'image du README.
     var forcedLook: String?
+    /// Sans fond propre : dans le popover, c'est macOS qui dessine le verre.
+    var bare = false
 
-    init(model: Model, refresh: @escaping () -> Void, hide: @escaping () -> Void, forcedLook: String? = nil) {
+    init(model: Model, refresh: @escaping () -> Void, hide: @escaping () -> Void, forcedLook: String? = nil, bare: Bool = false) {
         self.model = model
         self.refresh = refresh
         self.hide = hide
         self.forcedLook = forcedLook
+        self.bare = bare
     }
 
     @Environment(\.colorScheme) private var systemScheme
@@ -282,7 +288,7 @@ struct CardView: View {
     }
 
     var body: some View {
-        let theme = Theme(look: forcedLook ?? look, accent: accent)
+        let theme = Theme(look: bare ? "verre" : forcedLook ?? look, accent: accent)
         let limits = shown
         VStack(alignment: .leading, spacing: compact ? 9 : 14) {
             ForEach(limits, id: \.id) { l in
@@ -308,7 +314,8 @@ struct CardView: View {
                 Button(action: hide) {
                     Image(systemName: "minus").frame(width: 22, height: 22).contentShape(Rectangle())
                 }
-                .help(tr("Masquer (reste dans la barre des menus, ⌥⌘J)", "Hide (stays in the menu bar, ⌥⌘J)")).accessibilityLabel(tr("Masquer", "Hide"))
+                .help(bare ? tr("Fermer", "Close") : tr("Masquer (reste dans la barre des menus, ⌥⌘J)", "Hide (stays in the menu bar, ⌥⌘J)"))
+                .accessibilityLabel(bare ? tr("Fermer", "Close") : tr("Masquer", "Hide"))
             }
             .buttonStyle(.plain)
             .font(.system(size: 12))
@@ -316,8 +323,8 @@ struct CardView: View {
         }
         .padding(EdgeInsets(top: compact ? 12 : 14, leading: 18, bottom: compact ? 10 : 12, trailing: 18))
         .frame(width: 300)
-        .background(DragArea())
-        .modifier(CardBackground(glass: theme.glass))
+        .background(bare ? nil : DragArea())
+        .modifier(CardBackground(glass: theme.glass, bare: bare))
         .environment(\.colorScheme, theme.glass ? systemScheme : .dark)
     }
 }

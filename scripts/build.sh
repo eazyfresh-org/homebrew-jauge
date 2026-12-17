@@ -6,7 +6,7 @@ APP="build/Jauge Conso.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 swiftc -O -swift-version 5 -parse-as-library -target "$(uname -m)-apple-macos13.0" \
-  JaugeConso.swift Widget.swift Reglages.swift -o "$APP/Contents/MacOS/JaugeConso"
+  ./*.swift -o "$APP/Contents/MacOS/JaugeConso"
 plutil -lint -s Info.plist
 cp Info.plist "$APP/Contents/Info.plist"
 cp AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
