@@ -89,8 +89,9 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        // Le formulaire défile : la fenêtre tient sur un petit écran (MacBook 13 pouces).
         .frame(width: 440)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(minHeight: 280, idealHeight: 660)
     }
 }
 

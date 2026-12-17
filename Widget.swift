@@ -216,6 +216,18 @@ struct FrostedGlass: NSViewRepresentable {
     func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
 }
 
+/// Zone vide du widget qui le déplace quand on la fait glisser. Le Liquid Glass et le verre dépoli
+/// captent les clics, ce qui empêchait le déplacement par le fond de la fenêtre.
+struct DragArea: NSViewRepresentable {
+    final class Handle: NSView {
+        override var mouseDownCanMoveWindow: Bool { true }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
+    }
+    func makeNSView(context: Context) -> NSView { Handle() }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+}
+
 /// Fond du widget : Liquid Glass sur macOS 26 et suivants, verre dépoli avant, ou le bleu nuit d'origine.
 struct CardBackground: ViewModifier {
     var glass: Bool
@@ -304,6 +316,7 @@ struct CardView: View {
         }
         .padding(EdgeInsets(top: compact ? 12 : 14, leading: 18, bottom: compact ? 10 : 12, trailing: 18))
         .frame(width: 300)
+        .background(DragArea())
         .modifier(CardBackground(glass: theme.glass))
         .environment(\.colorScheme, theme.glass ? systemScheme : .dark)
     }
