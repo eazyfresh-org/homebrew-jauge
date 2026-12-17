@@ -47,6 +47,20 @@ jobs:
             packaging/jauge-conso.rb > "$tap/jauge-conso.rb"
           brew install local/test/jauge-conso
           brew test local/test/jauge-conso
+      - name: Vérifier que l'app sait se remplacer elle-même
+        run: |
+          jauge-conso
+          sleep 5
+          pkill -x JaugeConso
+          sleep 2
+          open "$HOME/Applications/Jauge Conso.app" --args --relaunch
+          for _ in $(seq 20); do
+            sleep 2
+            args=$(ps -axo command | grep '[J]augeConso' || true)
+            echo "${args:-app fermée}"
+            case "$args" in *--relaunch*|"") ;; *) echo "L'app s'est remplacée."; exit 0 ;; esac
+          done
+          echo "L'app ne s'est pas rouverte"; exit 1
 
   lint:
     runs-on: ubuntu-latest

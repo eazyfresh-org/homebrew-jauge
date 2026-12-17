@@ -7,7 +7,7 @@
 
 [English](README.en.md)
 
-Ta consommation Claude dans la barre des menus du Mac : session de 5 h, limites hebdomadaires, projection et alertes à 80 % et 95 %.
+Ta consommation Claude dans la barre des menus du Mac : session de 5 h, limites hebdomadaires, projection et alertes avant la limite.
 
 <p align="center">
   <img src="assets/widget-fr.png" width="412" alt="Les mini-barres de la barre des menus et le widget flottant, avec la session, la semaine et la limite Opus">
@@ -28,7 +28,9 @@ Prérequis : macOS 13 ou plus, et Claude Code connecté à ton abonnement (`/log
 
 ## Mettre à jour
 
-Une fois par jour, l'app regarde si une nouvelle version est publiée ici. Si oui, elle envoie une notification et son menu propose la commande à copier :
+Une fois par jour, l'app regarde si une nouvelle version est publiée ici. Si oui, elle envoie une notification : ouvre son menu, clique sur « Version … disponible », puis « Mettre à jour ».
+
+À la main, dans un terminal :
 
 ```bash
 brew update && brew install eazyfresh-org/jauge/jauge-conso && jauge-conso
@@ -43,6 +45,8 @@ La dernière commande est nécessaire : elle remplace l'app en cours par la nouv
 **« Claude Code est introuvable » ou « ne renvoie pas de limites ».** Lance `claude` dans un terminal, connecte-toi avec `/login`, puis vérifie que `/usage` affiche des barres. Une clé API n'a pas de limites d'abonnement à afficher.
 
 **Les chiffres ne sont pas ceux attendus.** L'app lit le compte connecté à Claude Code, qui peut être différent de celui de l'app Claude. Le menu de la jauge affiche le compte suivi. Pour en changer : `claude auth login`, puis « Actualiser ».
+
+**La jauge est grisée.** Les chiffres ont plus de 15 minutes, car l'app n'arrive plus à les lire. Le widget affiche la raison.
 
 **macOS bloque l'app.** Elle n'est pas signée par un développeur Apple. Sur un Mac d'entreprise, un outil de sécurité peut la refuser : vois avec l'équipe qui gère ton poste.
 

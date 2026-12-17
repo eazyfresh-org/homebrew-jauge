@@ -2,6 +2,12 @@
 
 Les numéros suivent [SemVer](https://semver.org/lang/fr/).
 
+## 1.5.0
+
+- Mise à jour en un clic depuis le menu : l'app lance Homebrew, puis se rouvre. Plus besoin du Terminal.
+- Nouvelle alerte quand la limite approche au rythme actuel : moins d'une heure avant pour la session, moins d'un jour pour la semaine.
+- La jauge se grise et le widget l'indique quand les chiffres ont plus de 15 minutes.
+
 ## 1.4.0
 
 - Le menu affiche le compte suivi : celui connecté à Claude Code, qui peut être différent de celui de l'app Claude.
