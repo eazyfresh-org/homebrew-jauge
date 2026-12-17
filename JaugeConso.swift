@@ -274,11 +274,12 @@ func installUpdate() -> String? {
     return String(output.trimmingCharacters(in: .whitespacesAndNewlines).suffix(300))
 }
 
-/// Remplace l'app ouverte par celle que Homebrew a installée. La commande ferme l'app : elle doit lui survivre.
+/// Remplace l'app ouverte par celle que Homebrew a installée. La commande ferme l'app.
+/// Le fork la détache : sinon elle s'arrêterait avec l'app, et pkill ignore les processus dont il descend.
 func relaunch() throws {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/bin/sh")
-    process.arguments = ["-c", brewPath + "exec /usr/bin/perl -MPOSIX -e 'setsid(); exec @ARGV' jauge-conso"]
+    process.arguments = ["-c", brewPath + "exec /usr/bin/perl -MPOSIX -e 'exit if fork; setsid(); exec @ARGV' jauge-conso"]
     process.standardInput = FileHandle.nullDevice
     process.standardOutput = FileHandle.nullDevice
     process.standardError = FileHandle.nullDevice
