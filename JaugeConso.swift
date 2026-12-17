@@ -358,6 +358,43 @@ func menuBarImage(_ items: [(label: String, pct: Double)]) -> NSImage {
     return image
 }
 
+/// Variante « anneaux » : « 5h ◔  7j ◑ », un cercle qui se remplit par limite.
+func menuBarRings(_ items: [(label: String, pct: Double)]) -> NSImage {
+    let labelWidth: CGFloat = 17, ring: CGFloat = 13, gap: CGFloat = 8, lineWidth: CGFloat = 2.2
+    let width = CGFloat(items.count) * (labelWidth + ring + gap) - gap
+    let image = NSImage(size: NSSize(width: width, height: 18), flipped: false) { _ in
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .semibold)
+        ctx.textMatrix = .identity
+        ctx.setLineWidth(lineWidth)
+        ctx.setLineCap(.round)
+        var x: CGFloat = 0
+        for item in items {
+            ctx.textPosition = CGPoint(x: x, y: 5.5)
+            CTLineDraw(CTLineCreateWithAttributedString(
+                NSAttributedString(string: item.label, attributes: [.font: font, .foregroundColor: NSColor.black])), ctx)
+
+            let center = CGPoint(x: x + labelWidth + ring / 2, y: 9)
+            let radius = (ring - lineWidth) / 2
+            ctx.setStrokeColor(CGColor(gray: 0, alpha: 0.25))
+            ctx.addArc(center: center, radius: radius, startAngle: 0, endAngle: 2 * .pi, clockwise: false)
+            ctx.strokePath()
+            let fraction = CGFloat(min(100, max(0, item.pct)) / 100)
+            if fraction > 0 {
+                // Part du haut et tourne dans le sens des aiguilles d'une montre.
+                ctx.setStrokeColor(CGColor(gray: 0, alpha: 1))
+                ctx.addArc(center: center, radius: radius, startAngle: .pi / 2,
+                           endAngle: .pi / 2 - 2 * .pi * fraction, clockwise: true)
+                ctx.strokePath()
+            }
+            x += labelWidth + ring + gap
+        }
+        return true
+    }
+    image.isTemplate = true
+    return image
+}
+
 struct CardView: View {
     @ObservedObject var model: Model
     var refresh: () -> Void
@@ -421,7 +458,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         store.register(defaults: ["floating": true, "alerts": true, "visible": true,
-                                  "login": true, "checkUpdates": true])
+                                  "login": true, "checkUpdates": true, "iconStyle": "jauges"])
         if let data = store.data(forKey: "limits"), let saved = try? JSONDecoder().decode([Limit].self, from: data) {
             model.limits = saved
             model.updated = store.object(forKey: "updated") as? Date
@@ -559,10 +596,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var items: [(label: String, pct: Double)] = []
         if let s = limits.first(where: { $0.isSession }) { items.append((label: "5h", pct: s.pct)) }
         if let w = limits.filter({ $0.isWeek }).map({ $0.pct }).max() { items.append((label: "7j", pct: w)) }
+        let style = store.string(forKey: "iconStyle")
+        status.button?.title = ""
         if items.isEmpty {
             status.button?.image = NSImage(systemSymbolName: "gauge", accessibilityDescription: "Jauge de conso")
+        } else if style == "texte" {
+            status.button?.image = nil
+            status.button?.font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.menuBarFont(ofSize: 0).pointSize, weight: .regular)
+            status.button?.title = items.map { "\($0.label) \(Int($0.pct.rounded())) %" }.joined(separator: "  ")
         } else {
-            status.button?.image = menuBarImage(items)
+            status.button?.image = style == "anneaux" ? menuBarRings(items) : menuBarImage(items)
         }
         let summary = items.map { "\($0.label) : \(Int($0.pct.rounded())) %" }.joined(separator: ", ")
         status.button?.toolTip = "Consommation Claude " + summary
@@ -589,6 +632,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !limits.isEmpty { menu.addItem(.separator()) }
         add("Widget flottant", #selector(toggleWidget), on: panel.isVisible)
         add("Toujours au premier plan", #selector(toggleFloating), on: store.bool(forKey: "floating"))
+        let styles = NSMenu()
+        for (key, title) in [("jauges", "Jauges"), ("anneaux", "Anneaux"), ("texte", "Texte")] {
+            let item = NSMenuItem(title: title, action: #selector(setIconStyle(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = key
+            item.state = store.string(forKey: "iconStyle") == key ? .on : .off
+            styles.addItem(item)
+        }
+        let styleItem = NSMenuItem(title: "Style de l'icône", action: nil, keyEquivalent: "")
+        styleItem.submenu = styles
+        menu.addItem(styleItem)
         add("Alertes à 80 % et 95 %", #selector(toggleAlerts), on: store.bool(forKey: "alerts"))
         add("Ouvrir au démarrage du Mac", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
         add("Vérifier les mises à jour chaque jour", #selector(toggleUpdates), on: store.bool(forKey: "checkUpdates"))
@@ -621,6 +675,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func toggleFloating() {
         store.set(!store.bool(forKey: "floating"), forKey: "floating")
         applyLevel()
+        update()
+    }
+    @objc private func setIconStyle(_ sender: NSMenuItem) {
+        store.set(sender.representedObject as? String, forKey: "iconStyle")
         update()
     }
     @objc private func toggleAlerts() {
