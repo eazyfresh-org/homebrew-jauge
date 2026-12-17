@@ -20,6 +20,12 @@ jobs:
           persist-credentials: false
       - run: scripts/check-version.sh
       - run: scripts/build.sh
+      - name: SwiftLint
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+        run: |
+          brew install swiftlint
+          swiftlint lint --reporter github-actions-logging
       - name: Dessiner l'aperçu
         run: |
           for lang in fr en; do
@@ -41,6 +47,22 @@ jobs:
             packaging/jauge-conso.rb > "$tap/jauge-conso.rb"
           brew install local/test/jauge-conso
           brew test local/test/jauge-conso
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: ShellCheck
+        run: shellcheck jauge-conso.sh scripts/*.sh
+      - name: Sécurité des workflows (zizmor)
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          version: 1.33.1
+          advanced-security: false
+          annotations: true
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
