@@ -61,7 +61,7 @@ Toutes les 5 minutes, l'app lance `claude -p "/usage"` sur ton Mac et lit le ré
 
 ## Participer
 
-Voir [CONTRIBUTING.md](CONTRIBUTING.md). Pour publier une version : fusionne les PR, décris la version dans `CHANGELOG.md` sous un titre `## 1.2.0`, puis lance `scripts/release.sh 1.2.0` depuis `main`. GitHub teste l'installation et crée la release, qui prévient les utilisateurs.
+Voir [CONTRIBUTING.md](CONTRIBUTING.md). Chaque fusion dans `main` publie la version en tête de `CHANGELOG.md` si elle n'existe pas encore. GitHub teste alors l'installation et crée la release, qui prévient les utilisateurs. Sans nouvelle section, rien n'est publié.
 
 ## Licence
 
