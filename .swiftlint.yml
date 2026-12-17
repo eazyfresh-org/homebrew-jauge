@@ -1,0 +1,15 @@
+# Règles par défaut de SwiftLint, sauf deux choix du projet.
+# Sans --strict, la CI n'échoue que sur les erreurs ; les avertissements s'affichent en annotations.
+
+# Noms courts (l, p, g) assumés dans les petites portées.
+identifier_name:
+  min_length:
+    warning: 1
+    error: 1
+
+# Les messages en français et l'échantillon de test dépassent 120 caractères.
+line_length:
+  warning: 160
+  error: 240
+  ignores_comments: true
+  ignores_urls: true

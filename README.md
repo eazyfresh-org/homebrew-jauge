@@ -1,10 +1,17 @@
 # Jauge Conso
 
+[![Version](https://img.shields.io/github/v/release/eazyfresh-org/homebrew-jauge?label=version&style=flat-square)](https://github.com/eazyfresh-org/homebrew-jauge/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/eazyfresh-org/homebrew-jauge/ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/eazyfresh-org/homebrew-jauge/actions/workflows/ci.yml)
+[![Licence MIT](https://img.shields.io/badge/licence-MIT-yellow?style=flat-square)](LICENSE)
+[![macOS 13+](https://img.shields.io/badge/macOS-13+-blue?style=flat-square)](#installer)
+
 [English](README.en.md)
 
 Ta consommation Claude dans la barre des menus du Mac : session de 5 h, limites hebdomadaires, projection et alertes à 80 % et 95 %.
 
-<img src="docs/apercu-fr.png" width="356" alt="Les mini-barres de la barre des menus et le widget flottant, avec la session, la semaine et la limite Opus">
+<p align="center">
+  <img src="assets/widget-fr.png" width="412" alt="Les mini-barres de la barre des menus et le widget flottant, avec la session, la semaine et la limite Opus">
+</p>
 
 *Valeurs d'exemple. Le triangle marque le temps écoulé : si la barre le dépasse, tu consommes plus vite que le temps ne passe.*
 

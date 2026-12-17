@@ -1,0 +1,2 @@
+# Fins de ligne LF partout : un script bash en CRLF casse sur macOS.
+* text=auto eol=lf
