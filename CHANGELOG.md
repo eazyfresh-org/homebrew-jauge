@@ -2,6 +2,10 @@
 
 Les numéros suivent [SemVer](https://semver.org/lang/fr/).
 
+## 1.3.0
+
+- L'icône de la barre des menus peut s'afficher en jauges, en anneaux ou en texte (menu « Style de l'icône »).
+
 ## 1.2.0
 
 - L'app est disponible en anglais. Elle suit la langue du Mac.
