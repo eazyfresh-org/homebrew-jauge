@@ -171,6 +171,41 @@ func fetchUsage() -> Reading {
     return .fail("Lecture impossible : " + (detail.isEmpty ? "aucune réponse de Claude Code" : String(detail.prefix(160))))
 }
 
+// MARK: - Mises à jour
+
+let repository = "eazyfresh-org/homebrew-jauge"
+let updateCommand = "brew update && brew install eazyfresh-org/jauge/jauge-conso && jauge-conso"
+
+var appVersion: String {
+    Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+}
+
+/// "v1.10.0" est plus récent que "1.9". Tout ce qui n'est pas une version simple est refusé.
+func cleanVersion(_ tag: String) -> String? {
+    guard let g = groups(#"^v?(\d{1,4}(?:\.\d{1,4}){0,2})$"#, tag) else { return nil }
+    return g[1]
+}
+func isNewer(_ candidate: String, than current: String) -> Bool {
+    func parts(_ v: String) -> [Int] {
+        let p = v.components(separatedBy: ".").map { Int($0) ?? 0 }
+        return p + Array(repeating: 0, count: max(0, 3 - p.count))
+    }
+    return parts(current).lexicographicallyPrecedes(parts(candidate))
+}
+
+/// Lit la dernière version publiée sur GitHub. Aucune donnée de consommation n'est envoyée.
+func fetchLatestVersion(_ completion: @escaping @Sendable (String?) -> Void) {
+    guard let url = URL(string: "https://api.github.com/repos/\(repository)/releases/latest") else { return completion(nil) }
+    var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+    request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+    URLSession.shared.dataTask(with: request) { data, response, _ in
+        guard (response as? HTTPURLResponse)?.statusCode == 200, let data = data,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let tag = json["tag_name"] as? String else { return completion(nil) }
+        completion(cleanVersion(tag))
+    }.resume()
+}
+
 // MARK: - Interface
 
 final class Model: ObservableObject {
@@ -385,7 +420,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var host: HostView!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        store.register(defaults: ["floating": true, "alerts": true, "visible": true])
+        store.register(defaults: ["floating": true, "alerts": true, "visible": true,
+                                  "login": true, "checkUpdates": true])
         if let data = store.data(forKey: "limits"), let saved = try? JSONDecoder().decode([Limit].self, from: data) {
             model.limits = saved
             model.updated = store.object(forKey: "updated") as? Date
@@ -420,9 +456,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         center.delegate = presenter
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
 
-        if !store.bool(forKey: "loginItemDone") {
-            store.set(true, forKey: "loginItemDone")
-            try? SMAppService.mainApp.register()
+        // À chaque nouvelle version, l'app a été remplacée : on réinscrit l'ouverture au démarrage.
+        if store.string(forKey: "lastRunVersion") != appVersion {
+            store.set(appVersion, forKey: "lastRunVersion")
+            if store.bool(forKey: "login") { try? SMAppService.mainApp.register() }
         }
 
         update()
@@ -440,12 +477,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func refresh() {
+        checkForUpdate()
         guard !model.busy else { return }
         model.busy = true
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let reading = fetchUsage()
             DispatchQueue.main.async { [weak self] in self?.apply(reading) }
         }
+    }
+
+    /// Au plus une vérification par jour.
+    private func checkForUpdate() {
+        guard store.bool(forKey: "checkUpdates") else { return }
+        if let last = store.object(forKey: "lastUpdateCheck") as? Date,
+           abs(Date().timeIntervalSince(last)) < 86400 { return }
+        store.set(Date(), forKey: "lastUpdateCheck")
+        fetchLatestVersion { [weak self] version in
+            DispatchQueue.main.async { [weak self] in self?.found(version) }
+        }
+    }
+
+    private func found(_ version: String?) {
+        guard let version = version else { return }
+        store.set(version, forKey: "latestVersion")
+        if isNewer(version, than: appVersion), store.string(forKey: "notifiedVersion") != version {
+            store.set(version, forKey: "notifiedVersion")
+            notify("update-" + version, "Jauge Conso \(version) est disponible",
+                   "Ouvre le menu de la jauge pour copier la commande de mise à jour.")
+        }
+        update()
+    }
+
+    private var availableVersion: String? {
+        guard store.bool(forKey: "checkUpdates"), let v = store.string(forKey: "latestVersion"),
+              isNewer(v, than: appVersion) else { return nil }
+        return v
+    }
+
+    private func notify(_ id: String, _ title: String, _ body: String) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
     }
 
     private func apply(_ reading: Reading) {
@@ -474,11 +548,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let key = l.id + "|" + String(Int((((l.reset ?? Date()).timeIntervalSince1970) / 3600).rounded()))
             guard step > (sent[key] ?? 0) else { continue }
             sent[key] = step
-            let content = UNMutableNotificationContent()
-            content.title = "\(l.name) : \(Int(l.pct.rounded())) % utilisés"
-            if let reset = l.reset { content.body = "Remise à zéro " + day(reset) }
-            content.sound = .default
-            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: key, content: content, trigger: nil))
+            notify(key, "\(l.name) : \(Int(l.pct.rounded())) % utilisés", l.reset.map { "Remise à zéro " + day($0) } ?? "")
         }
         store.set(sent, forKey: "sent")
     }
@@ -509,6 +579,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let on = on { item.state = on ? .on : .off }
             menu.addItem(item)
         }
+        if let version = availableVersion {
+            add("Version \(version) disponible…", #selector(showUpdate))
+            menu.addItem(.separator())
+        }
         for l in limits {
             add("\(l.name) : \(Int(l.pct.rounded())) %" + (l.reset.map { ", remise à zéro " + day($0) } ?? ""), nil)
         }
@@ -517,10 +591,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         add("Toujours au premier plan", #selector(toggleFloating), on: store.bool(forKey: "floating"))
         add("Alertes à 80 % et 95 %", #selector(toggleAlerts), on: store.bool(forKey: "alerts"))
         add("Ouvrir au démarrage du Mac", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
+        add("Vérifier les mises à jour chaque jour", #selector(toggleUpdates), on: store.bool(forKey: "checkUpdates"))
         menu.addItem(.separator())
         add("Actualiser", #selector(refresh), key: "r")
         add("Ouvrir la page Usage", #selector(openUsage))
         add("Quitter", #selector(quit), key: "q")
+        menu.addItem(.separator())
+        add("Jauge Conso " + appVersion, nil)
         return menu
     }
 
@@ -552,12 +629,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     @objc private func toggleLogin() {
         do {
-            if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() }
-            else { try SMAppService.mainApp.register() }
+            let enable = SMAppService.mainApp.status != .enabled
+            store.set(enable, forKey: "login")
+            if enable { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
         } catch {
             SMAppService.openSystemSettingsLoginItems()
         }
         update()
+    }
+    @objc private func toggleUpdates() {
+        store.set(!store.bool(forKey: "checkUpdates"), forKey: "checkUpdates")
+        checkForUpdate()
+        update()
+    }
+    @objc private func showUpdate() {
+        guard let version = availableVersion else { return }
+        let box = NSAlert()
+        box.messageText = "Jauge Conso \(version) est disponible"
+        box.informativeText = "Tu utilises la version \(appVersion). Pour mettre à jour, colle cette commande dans le Terminal :\n\n\(updateCommand)"
+        box.addButton(withTitle: "Copier la commande")
+        box.addButton(withTitle: "Voir les nouveautés")
+        box.addButton(withTitle: "Plus tard")
+        NSApp.activate(ignoringOtherApps: true)
+        switch box.runModal() {
+        case .alertFirstButtonReturn:
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(updateCommand, forType: .string)
+        case .alertSecondButtonReturn:
+            if let url = URL(string: "https://github.com/\(repository)/releases/tag/v\(version)") { NSWorkspace.shared.open(url) }
+        default:
+            break
+        }
     }
     @objc private func openUsage() {
         if let url = URL(string: "https://claude.ai/settings/usage") { NSWorkspace.shared.open(url) }
@@ -582,13 +684,17 @@ func selfTest() -> Bool {
         print("Échec du test : \(names)")
         return false
     }
-    return true
+    let versions = isNewer("1.10.0", than: "1.9") && isNewer("1.1.0", than: "1.0") && !isNewer("1.1", than: "1.1.0")
+        && !isNewer("1.0.9", than: "1.1.0") && cleanVersion("v1.2.0") == "1.2.0" && cleanVersion("v1.2; rm") == nil
+    if !versions { print("Échec du test : comparaison de versions") }
+    return versions
 }
 
 @main
 enum Main {
     @MainActor static func main() {
         let args = CommandLine.arguments
+        if args.contains("--version") { print(appVersion); exit(0) }
         if args.contains("--selftest") { exit(selfTest() ? 0 : 1) }
         if args.contains("--unregister") { try? SMAppService.mainApp.unregister(); exit(0) }
         if args.contains("--print") {

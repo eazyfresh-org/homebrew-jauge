@@ -1,7 +1,8 @@
 class JaugeConso < Formula
   desc "Menu bar gauge for Claude plan usage"
   homepage "https://github.com/eazyfresh-org/homebrew-jauge"
-  url "https://github.com/eazyfresh-org/homebrew-jauge.git", tag: "v1.0"
+  url "https://github.com/eazyfresh-org/homebrew-jauge.git", tag: "v1.1.0"
+  license "MIT"
 
   depends_on macos: :ventura
 
@@ -29,5 +30,6 @@ class JaugeConso < Formula
 
   test do
     system prefix/"Jauge Conso.app/Contents/MacOS/JaugeConso", "--selftest"
+    assert_match version.to_s, shell_output("#{bin}/jauge-conso --version")
   end
 end
