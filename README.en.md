@@ -1,10 +1,17 @@
 # Jauge Conso
 
+[![Version](https://img.shields.io/github/v/release/eazyfresh-org/homebrew-jauge?label=version&style=flat-square)](https://github.com/eazyfresh-org/homebrew-jauge/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/eazyfresh-org/homebrew-jauge/ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/eazyfresh-org/homebrew-jauge/actions/workflows/ci.yml)
+[![License MIT](https://img.shields.io/badge/license-MIT-yellow?style=flat-square)](LICENSE)
+[![macOS 13+](https://img.shields.io/badge/macOS-13+-blue?style=flat-square)](#install)
+
 [Français](README.md)
 
 Your Claude usage in the Mac menu bar: 5-hour session, weekly limits, projection, and alerts at 80% and 95%.
 
-<img src="docs/apercu-en.png" width="356" alt="The menu bar mini bars and the floating widget, showing the session, the week and the Opus limit">
+<p align="center">
+  <img src="assets/widget-en.png" width="412" alt="The menu bar mini bars and the floating widget, showing the session, the week and the Opus limit">
+</p>
 
 *Sample values. The triangle marks elapsed time: if the bar is past it, you are using your limit faster than time goes by.*
 
