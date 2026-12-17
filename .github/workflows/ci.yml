@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: Compilation, tests et formule
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+    steps:
+      # Place ce commit dans le tap eazyfresh-org/jauge et dans le dossier de travail.
+      - name: Préparer Homebrew et le tap
+        uses: Homebrew/actions/setup-homebrew@0b16b605ebbe8881267b416ec353d8c56db035f2 # 2026.12.16.1
+
+      - name: Compiler et lancer les tests
+        run: scripts/build.sh
+
+      - name: SwiftLint
+        run: |
+          brew install swiftlint
+          swiftlint lint --reporter github-actions-logging
+
+      - name: Vérifier la cohérence des versions
+        run: scripts/check-version.sh
+
+      # brew audit inclut les règles de style (RuboCop) de Homebrew.
+      - name: Vérifier la formule
+        run: brew audit --strict --formula eazyfresh-org/jauge/jauge-conso
+
+  lint:
+    name: Scripts et workflows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: ShellCheck
+        run: shellcheck jauge-conso.sh scripts/*.sh
+
+      - name: Sécurité des workflows (zizmor)
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          version: 1.33.1
+          advanced-security: false
+          annotations: true

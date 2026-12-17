@@ -1,0 +1,57 @@
+name: Publication
+
+# Lancé par scripts/release.sh. La release n'est créée que si l'installation réussit :
+# c'est elle qui déclenche l'alerte de mise à jour dans l'app.
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+jobs:
+  install:
+    name: Installation complète avec Homebrew
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+    steps:
+      # Place le commit du tag dans le tap eazyfresh-org/jauge et dans le dossier de travail.
+      - name: Préparer Homebrew et le tap
+        uses: Homebrew/actions/setup-homebrew@0b16b605ebbe8881267b416ec353d8c56db035f2 # 2026.12.16.1
+
+      - name: Vérifier que le tag correspond à la version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: scripts/check-version.sh "${TAG#v}"
+
+      - name: Installer comme un utilisateur
+        run: brew install eazyfresh-org/jauge/jauge-conso
+
+      - name: Tester la formule
+        run: brew test eazyfresh-org/jauge/jauge-conso
+
+  release:
+    name: Créer la release
+    needs: install
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Publier la release avec les notes du CHANGELOG
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          V="${TAG#v}"
+          awk -v h="## $V" '$0 == h { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Jauge Conso $V" --notes-file notes.md
