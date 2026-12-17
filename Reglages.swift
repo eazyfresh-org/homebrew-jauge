@@ -38,7 +38,11 @@ struct SettingsView: View {
     @AppStorage("quiet") private var quiet = false
     @AppStorage("quietFrom") private var quietFrom = 22
     @AppStorage("quietTo") private var quietTo = 8
-    @State private var weeks: [[Double]] = []
+    /// Lu à chaque affichage. Pas de propriété State : avec les Command Line Tools utilisés par Homebrew,
+    /// les macros de SwiftUI n'ont pas leur plugin et la compilation échoue.
+    private var weeks: [[Double]] {
+        (UserDefaults.standard.array(forKey: "weeks") as? [[Double]] ?? []).filter { $0.count == 2 }
+    }
 
     private var hours: some View {
         ForEach(0..<24, id: \.self) { h in Text(tr("\(h) h", "\(h):00")).tag(h) }
@@ -124,7 +128,6 @@ struct SettingsView: View {
                 }
             }
         }
-        .onAppear { weeks = (UserDefaults.standard.array(forKey: "weeks") as? [[Double]] ?? []).filter { $0.count == 2 } }
         .formStyle(.grouped)
         // Le formulaire défile : la fenêtre tient sur un petit écran (MacBook 13 pouces).
         .frame(width: 440)
