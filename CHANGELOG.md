@@ -2,11 +2,15 @@
 
 Les numéros suivent [SemVer](https://semver.org/lang/fr/).
 
+## 1.4.0
+
+- Le menu affiche le compte suivi : celui connecté à Claude Code, qui peut être différent de celui de l'app Claude.
+- Quand une mise à jour est disponible, elle s'affiche en gras juste au-dessus de « Vérifier les mises à jour chaque jour ».
+
 ## 1.3.0
 
 - L'icône de la barre des menus peut s'afficher en jauges, en anneaux ou en texte (menu « Style de l'icône »).
 - Quand l'app est en anglais, les dates le sont aussi, même si le Mac est réglé dans une autre langue.
-- Le menu affiche le compte suivi : celui connecté à Claude Code, qui peut être différent de celui de l'app Claude.
 
 ## 1.2.0
 
