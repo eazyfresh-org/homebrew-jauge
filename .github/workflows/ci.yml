@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/check-version.sh
+      - run: scripts/build.sh
+      - name: Dessiner l'aperçu
+        run: |
+          for lang in fr en; do
+            "build/Jauge Conso.app/Contents/MacOS/JaugeConso" --lang "$lang" --render "apercu-$lang.png"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apercu
+          path: apercu-*.png
+      - name: Installer la formule à partir de ce code
+        run: |
+          git archive --prefix=src/ -o "$RUNNER_TEMP/src.tar.gz" HEAD
+          version=$(sed -n 's/.*CFBundleShortVersionString<\/key><string>\(.*\)<\/string>.*/\1/p' Info.plist)
+          sha=$(shasum -a 256 "$RUNNER_TEMP/src.tar.gz" | cut -d' ' -f1)
+          tap="$(brew --repository)/Library/Taps/local/homebrew-test/Formula"
+          mkdir -p "$tap"
+          awk -v u="file://$RUNNER_TEMP/src.tar.gz" -v v="$version" -v s="$sha" \
+            '/^  url /{printf "  url \"%s\"\n  version \"%s\"\n  sha256 \"%s\"\n", u, v, s; next} {print}' \
+            packaging/jauge-conso.rb > "$tap/jauge-conso.rb"
+          brew install local/test/jauge-conso
+          brew test local/test/jauge-conso
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Vérifier que le tag correspond à la version
+        run: scripts/check-version.sh "${GITHUB_REF_NAME#v}"
+      - name: Installer comme un utilisateur
+        run: |
+          brew install eazyfresh-org/jauge/jauge-conso
+          test "$(jauge-conso --version)" = "${GITHUB_REF_NAME#v}"
+          brew test eazyfresh-org/jauge/jauge-conso
+      - name: Créer la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk -v v="## ${GITHUB_REF_NAME#v}" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Jauge Conso ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md"

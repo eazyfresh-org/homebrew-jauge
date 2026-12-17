@@ -1,6 +1,14 @@
 # Jauge Conso
 
-Ta consommation Claude dans la barre des menus du Mac : session de 5 h, limites hebdomadaires, projection et alertes à 80 % et 95 %. Outil non officiel, sans lien avec Anthropic.
+[English](README.en.md)
+
+Ta consommation Claude dans la barre des menus du Mac : session de 5 h, limites hebdomadaires, projection et alertes à 80 % et 95 %.
+
+<img src="docs/apercu-fr.png" width="356" alt="Les mini-barres de la barre des menus et le widget flottant, avec la session, la semaine et la limite Opus">
+
+*Valeurs d'exemple. Le triangle marque le temps écoulé : si la barre le dépasse, tu consommes plus vite que le temps ne passe.*
+
+Outil non officiel, sans lien avec Anthropic.
 
 ## Installer
 
@@ -21,26 +29,32 @@ brew update && brew install eazyfresh-org/jauge/jauge-conso && jauge-conso
 
 La dernière commande est nécessaire : elle remplace l'app en cours par la nouvelle. La vérification se désactive dans le menu.
 
+## Problèmes fréquents
+
+**Le widget a disparu.** Clique sur les barres `5h` / `7j` dans la barre des menus, puis sur « Afficher le widget ». Si tu ne vois pas les barres, l'encoche les cache peut-être : ouvre « Jauge Conso » avec Spotlight (Cmd + Espace).
+
+**« Claude Code est introuvable » ou « ne renvoie pas de limites ».** Lance `claude` dans un terminal, connecte-toi avec `/login`, puis vérifie que `/usage` affiche des barres. Une clé API n'a pas de limites d'abonnement à afficher.
+
+**Les chiffres ne sont pas ceux attendus.** L'app lit le compte connecté à Claude Code, qui peut être différent de celui de l'app Claude. `jauge-conso --print` affiche ce qu'elle lit.
+
+**macOS bloque l'app.** Elle n'est pas signée par un développeur Apple. Sur un Mac d'entreprise, un outil de sécurité peut la refuser : vois avec l'équipe qui gère ton poste.
+
+Toujours bloqué ? [Ouvre une issue](https://github.com/eazyfresh-org/homebrew-jauge/issues/new/choose).
+
 ## Désinstaller
 
 ```bash
-jauge-conso --desinstaller
+jauge-conso --uninstall
 brew uninstall jauge-conso
 ```
 
 ## Données
 
-Toutes les 5 minutes, l'app lance `claude -p "/usage"` sur ton Mac et lit le résultat. Elle ne lit pas ton jeton de connexion et n'envoie ta consommation nulle part. Sa seule connexion directe est la vérification de version auprès de l'API GitHub. Si la lecture échoue, `jauge-conso --print` affiche l'erreur.
+Toutes les 5 minutes, l'app lance `claude -p "/usage"` sur ton Mac et lit le résultat. Elle ne lit pas ton jeton de connexion et n'envoie ta consommation nulle part. Sa seule connexion directe est la vérification de version auprès de l'API GitHub.
 
-## Développer
+## Participer
 
-```bash
-scripts/build.sh                  # compile et lance les tests dans build/
-build/JaugeConso --print          # lit ta consommation une fois
-scripts/release.sh 1.2.0          # publie une version
-```
-
-Pour publier : décris la version dans `CHANGELOG.md` sous un titre `## 1.2.0`, commite, puis lance `scripts/release.sh`. Le tag déclenche un test d'installation complet sur GitHub, qui crée la release s'il réussit. C'est cette release qui prévient les utilisateurs.
+Voir [CONTRIBUTING.md](CONTRIBUTING.md). Pour publier une version : fusionne les PR, décris la version dans `CHANGELOG.md` sous un titre `## 1.2.0`, puis lance `scripts/release.sh 1.2.0` depuis `main`. GitHub teste l'installation et crée la release, qui prévient les utilisateurs.
 
 ## Licence
 

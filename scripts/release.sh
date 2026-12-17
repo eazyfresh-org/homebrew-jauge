@@ -12,7 +12,8 @@ if git rev-parse -q --verify "refs/tags/v$V" >/dev/null; then echo "Le tag v$V e
 grep -qxF "## $V" CHANGELOG.md || { echo "Ajoute une section « ## $V » dans CHANGELOG.md."; exit 1; }
 
 perl -pi -e "s{(CFBundle(?:ShortVersionString|Version)</key><string>)[^<]*}{\${1}$V}" Info.plist
-perl -pi -e "s{tag: \"v[^\"]*\"}{tag: \"v$V\"}" Formula/jauge-conso.rb
+# La formule n'est régénérée qu'ici : entre deux versions, elle correspond toujours au dernier tag.
+sed "s/@VERSION@/$V/" packaging/jauge-conso.rb > Formula/jauge-conso.rb
 scripts/check-version.sh "$V"
 scripts/build.sh
 

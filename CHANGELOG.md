@@ -2,6 +2,13 @@
 
 Les numéros suivent [SemVer](https://semver.org/lang/fr/).
 
+## 1.2.0
+
+- L'app est disponible en anglais. Elle suit la langue du Mac.
+- Le menu propose clairement « Afficher le widget » ou « Masquer le widget ».
+- L'app a une icône, visible dans Spotlight et les notifications.
+- `jauge-conso --uninstall` remplace `--desinstaller`, qui marche toujours.
+
 ## 1.1.0
 
 - Vérification quotidienne des mises à jour, avec notification et commande à copier depuis le menu. Désactivable.

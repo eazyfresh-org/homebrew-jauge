@@ -28,20 +28,26 @@ enum Reading {
     case fail(String)
 }
 
-func frDate(_ date: Date, _ format: String) -> String {
+/// Français si c'est la langue préférée du Mac, anglais sinon.
+var french = Locale.preferredLanguages.first?.hasPrefix("fr") ?? false
+func tr(_ fr: String, _ en: String) -> String { french ? fr : en }
+
+func localDate(_ date: Date, _ template: String) -> String {
     let f = DateFormatter()
-    f.locale = Locale(identifier: "fr_FR")
-    f.dateFormat = format
+    f.locale = Locale(identifier: french ? "fr_FR" : Locale.preferredLanguages.first ?? "en_US")
+    f.setLocalizedDateFormatFromTemplate(template)
     return f.string(from: date)
 }
-func hour(_ d: Date) -> String { frDate(d, "HH:mm") }
-func day(_ d: Date) -> String { frDate(d, "EEE HH:mm") }
+func hour(_ d: Date) -> String { localDate(d, "jmm") }
+func day(_ d: Date) -> String { localDate(d, "EEEjmm") }
+func percent(_ value: Double) -> String { "\(Int(value.rounded()))" + tr(" %", "%") }
+func resetText(_ d: Date) -> String { tr("remise à zéro ", "resets ") + day(d) }
 
 func remaining(_ seconds: TimeInterval) -> String {
     let m = max(0, Int((seconds / 60).rounded()))
     let d = m / 1440, h = (m % 1440) / 60
-    if d > 0 { return "\(d) j \(h) h" }
-    if h > 0 { return "\(h) h " + String(format: "%02d", m % 60) }
+    if d > 0 { return tr("\(d) j \(h) h", "\(d)d \(h)h") }
+    if h > 0 { return "\(h)" + tr(" h ", "h ") + String(format: "%02d", m % 60) }
     return "\(m) min"
 }
 
@@ -95,7 +101,7 @@ func parseUsage(_ text: String, now: Date) -> [Limit] {
         } else if week {
             let scope = groups(#"\(([^)]+)\)"#, raw)?[1] ?? "all"
             name = scope.lowercased().contains("all")
-                ? "Semaine" : "Semaine, " + scope.replacingOccurrences(of: " only", with: "")
+                ? tr("Semaine", "Week") : tr("Semaine, ", "Week, ") + scope.replacingOccurrences(of: " only", with: "")
         }
         out.append(Limit(id: raw, name: name, pct: pct,
                          reset: g[3].flatMap { parseReset($0, now: now) },
@@ -104,10 +110,14 @@ func parseUsage(_ text: String, now: Date) -> [Limit] {
     return out.filter { $0.isSession } + out.filter { !$0.isSession }
 }
 
+func describe(_ l: Limit) -> String {
+    l.name + tr(" : ", ": ") + percent(l.pct) + (l.reset.map { ", " + resetText($0) } ?? "")
+}
+
 /// Projection au rythme moyen depuis le début de la fenêtre.
 func pace(_ l: Limit, now: Date) -> Pace {
     var p = Pace()
-    if l.pct >= 100 { p.text = "Limite atteinte" }
+    if l.pct >= 100 { p.text = tr("Limite atteinte", "Limit reached") }
     guard let reset = l.reset, l.span > 0 else { return p }
     let e = min(1, max(0, 1 - reset.timeIntervalSince(now) / l.span))
     p.elapsed = e
@@ -116,9 +126,9 @@ func pace(_ l: Limit, now: Date) -> Pace {
     if final >= 100 {
         p.risk = true
         let hit = now.addingTimeInterval((100 - l.pct) / l.pct * e * l.span)
-        p.text = "À ce rythme, limite vers " + (l.isWeek ? day(hit) : hour(hit))
+        p.text = tr("À ce rythme, limite vers ", "At this pace, limit around ") + (l.isWeek ? day(hit) : hour(hit))
     } else {
-        p.text = "À ce rythme, \(Int(final.rounded())) % à la fin"
+        p.text = tr("À ce rythme, ", "At this pace, ") + percent(final) + tr(" à la fin", " by the end")
     }
     return p
 }
@@ -146,7 +156,7 @@ func fetchUsage() -> Reading {
     process.standardOutput = pipe
     process.standardError = pipe
     process.standardInput = FileHandle.nullDevice
-    do { try process.run() } catch { return .fail("Lecture impossible : \(error.localizedDescription)") }
+    do { try process.run() } catch { return .fail(tr("Lecture impossible : ", "Can't read usage: ") + error.localizedDescription) }
     let timeout = DispatchWorkItem { if process.isRunning { process.terminate() } }
     DispatchQueue.global().asyncAfter(deadline: .now() + 60, execute: timeout)
     let data = pipe.fileHandleForReading.readDataToEndOfFile()
@@ -155,7 +165,8 @@ func fetchUsage() -> Reading {
 
     let output = String(decoding: data, as: UTF8.self)
     if output.hasPrefix("NOCLI") {
-        return .fail("Claude Code est introuvable sur ce Mac. Installe-le, connecte-toi avec /login, puis actualise.")
+        return .fail(tr("Claude Code est introuvable sur ce Mac. Installe-le, connecte-toi avec /login, puis actualise.",
+                        "Claude Code isn't on this Mac. Install it, sign in with /login, then refresh."))
     }
     var text = output
     for line in output.components(separatedBy: "\n") where line.hasPrefix("{") {
@@ -165,10 +176,11 @@ func fetchUsage() -> Reading {
     let limits = parseUsage(text, now: Date())
     if !limits.isEmpty { return .ok(limits) }
     if text.contains("Estimated cost") {
-        return .fail("Claude Code ne renvoie pas de limites. Vérifie dans un terminal que /login utilise ton abonnement et que /usage affiche des barres.")
+        return .fail(tr("Claude Code ne renvoie pas de limites. Vérifie dans un terminal que /login utilise ton abonnement et que /usage affiche des barres.",
+                        "Claude Code returned no limits. In a terminal, check that /login uses your subscription and that /usage shows bars."))
     }
     let detail = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    return .fail("Lecture impossible : " + (detail.isEmpty ? "aucune réponse de Claude Code" : String(detail.prefix(160))))
+    return .fail(tr("Lecture impossible : ", "Can't read usage: ") + (detail.isEmpty ? tr("aucune réponse de Claude Code", "no answer from Claude Code") : String(detail.prefix(160))))
 }
 
 // MARK: - Mises à jour
@@ -211,7 +223,7 @@ func fetchLatestVersion(_ completion: @escaping @Sendable (String?) -> Void) {
 final class Model: ObservableObject {
     @Published var limits: [Limit] = []
     @Published var updated: Date?
-    @Published var message: String? = "Lecture de ta consommation…"
+    @Published var message: String? = tr("Lecture de ta consommation…", "Reading your usage…")
     @Published var busy = false
     @Published var now = Date()
 
@@ -241,7 +253,7 @@ struct UsageBar: View {
     var height: CGFloat
 
     private func label(_ ink: Color) -> some View {
-        Text("\(Int(pct.rounded())) %")
+        Text(percent(pct))
             .font(.system(size: height * 0.58, weight: .semibold))
             .monospacedDigit()
             .foregroundColor(ink)
@@ -272,11 +284,11 @@ struct UsageBar: View {
                         .position(x: min(geo.size.width - 5, max(5, geo.size.width * CGFloat(e))), y: 4)
                 }
                 .frame(height: 8)
-                .help("Temps écoulé dans la fenêtre")
+                .help(tr("Temps écoulé dans la fenêtre", "Time elapsed in this window"))
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(Int(pct.rounded())) % utilisés")
+        .accessibilityLabel(percent(pct) + tr(" utilisés", " used"))
     }
 }
 
@@ -292,7 +304,7 @@ struct LimitView: View {
             HStack {
                 Text(limit.name).font(.system(size: 14, weight: .medium)).foregroundColor(.white)
                 Spacer()
-                Text(limit.reset.map { "reste " + remaining($0.timeIntervalSince(now)) } ?? "pas de fenêtre en cours")
+                Text(limit.reset.map { tr("reste ", "") + remaining($0.timeIntervalSince(now)) + tr("", " left") } ?? tr("pas de fenêtre en cours", "no active window"))
                     .font(.system(size: 12)).foregroundColor(.soft)
             }
             UsageBar(pct: limit.pct, elapsed: p.elapsed, color: alert ? .hot : .sky, height: large ? 30 : 22)
@@ -325,7 +337,7 @@ func menuBarImage(_ items: [(label: String, pct: Double)]) -> NSImage {
 
             let rect = CGRect(x: x + labelWidth, y: 1.5, width: pill.width, height: pill.height)
             let filled = rect.width * CGFloat(min(100, max(0, item.pct)) / 100)
-            let number = line("\(Int(item.pct.rounded())) %", 10.5)
+            let number = line(percent(item.pct), 10.5)
             let origin = CGPoint(x: rect.midX - CGFloat(CTLineGetTypographicBounds(number, nil, nil, nil)) / 2, y: 5.5)
 
             ctx.saveGState()
@@ -373,17 +385,17 @@ struct CardView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 14) {
-                Text(model.updated.map { "Mis à jour à " + hour($0) } ?? "")
+                Text(model.updated.map { tr("Mis à jour à ", "Updated at ") + hour($0) } ?? "")
                 Spacer()
                 Button(action: refresh) {
                     Image(systemName: model.busy ? "hourglass" : "arrow.clockwise")
                         .frame(width: 22, height: 22).contentShape(Rectangle())
                 }
-                .help("Actualiser").accessibilityLabel("Actualiser")
+                .help(tr("Actualiser", "Refresh")).accessibilityLabel(tr("Actualiser", "Refresh"))
                 Button(action: hide) {
                     Image(systemName: "minus").frame(width: 22, height: 22).contentShape(Rectangle())
                 }
-                .help("Masquer (reste dans la barre des menus)").accessibilityLabel("Masquer")
+                .help(tr("Masquer (reste dans la barre des menus)", "Hide (stays in the menu bar)")).accessibilityLabel(tr("Masquer", "Hide"))
             }
             .buttonStyle(.plain)
             .font(.system(size: 12))
@@ -502,8 +514,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         store.set(version, forKey: "latestVersion")
         if isNewer(version, than: appVersion), store.string(forKey: "notifiedVersion") != version {
             store.set(version, forKey: "notifiedVersion")
-            notify("update-" + version, "Jauge Conso \(version) est disponible",
-                   "Ouvre le menu de la jauge pour copier la commande de mise à jour.")
+            notify("update-" + version, tr("Jauge Conso \(version) est disponible", "Jauge Conso \(version) is available"),
+                   tr("Ouvre le menu de la jauge pour copier la commande de mise à jour.", "Open the gauge menu to copy the update command."))
         }
         update()
     }
@@ -548,7 +560,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let key = l.id + "|" + String(Int((((l.reset ?? Date()).timeIntervalSince1970) / 3600).rounded()))
             guard step > (sent[key] ?? 0) else { continue }
             sent[key] = step
-            notify(key, "\(l.name) : \(Int(l.pct.rounded())) % utilisés", l.reset.map { "Remise à zéro " + day($0) } ?? "")
+            notify(key, l.name + tr(" : ", ": ") + percent(l.pct) + tr(" utilisés", " used"),
+                   l.reset.map { tr("Remise à zéro ", "Resets ") + day($0) } ?? "")
         }
         store.set(sent, forKey: "sent")
     }
@@ -558,15 +571,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let limits = model.current
         var items: [(label: String, pct: Double)] = []
         if let s = limits.first(where: { $0.isSession }) { items.append((label: "5h", pct: s.pct)) }
-        if let w = limits.filter({ $0.isWeek }).map({ $0.pct }).max() { items.append((label: "7j", pct: w)) }
+        if let w = limits.filter({ $0.isWeek }).map({ $0.pct }).max() { items.append((label: tr("7j", "7d"), pct: w)) }
         if items.isEmpty {
             status.button?.image = NSImage(systemSymbolName: "gauge", accessibilityDescription: "Jauge de conso")
         } else {
             status.button?.image = menuBarImage(items)
         }
-        let summary = items.map { "\($0.label) : \(Int($0.pct.rounded())) %" }.joined(separator: ", ")
-        status.button?.toolTip = "Consommation Claude " + summary
-        status.button?.setAccessibilityLabel("Consommation Claude " + summary)
+        let summary = items.map { $0.label + tr(" : ", ": ") + percent($0.pct) }.joined(separator: ", ")
+        status.button?.toolTip = tr("Consommation Claude ", "Claude usage ") + summary
+        status.button?.setAccessibilityLabel(tr("Consommation Claude ", "Claude usage ") + summary)
         status.menu = buildMenu(limits)
         DispatchQueue.main.async { [weak self] in self?.fit() }
     }
@@ -580,22 +593,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             menu.addItem(item)
         }
         if let version = availableVersion {
-            add("Version \(version) disponible…", #selector(showUpdate))
+            add(tr("Version \(version) disponible…", "Version \(version) available…"), #selector(showUpdate))
             menu.addItem(.separator())
         }
         for l in limits {
-            add("\(l.name) : \(Int(l.pct.rounded())) %" + (l.reset.map { ", remise à zéro " + day($0) } ?? ""), nil)
+            add(describe(l), nil)
         }
         if !limits.isEmpty { menu.addItem(.separator()) }
-        add("Widget flottant", #selector(toggleWidget), on: panel.isVisible)
-        add("Toujours au premier plan", #selector(toggleFloating), on: store.bool(forKey: "floating"))
-        add("Alertes à 80 % et 95 %", #selector(toggleAlerts), on: store.bool(forKey: "alerts"))
-        add("Ouvrir au démarrage du Mac", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
-        add("Vérifier les mises à jour chaque jour", #selector(toggleUpdates), on: store.bool(forKey: "checkUpdates"))
+        add(panel.isVisible ? tr("Masquer le widget", "Hide widget") : tr("Afficher le widget", "Show widget"), #selector(toggleWidget))
+        add(tr("Toujours au premier plan", "Always on top"), #selector(toggleFloating), on: store.bool(forKey: "floating"))
+        add(tr("Alertes à 80 % et 95 %", "Alerts at 80% and 95%"), #selector(toggleAlerts), on: store.bool(forKey: "alerts"))
+        add(tr("Ouvrir au démarrage du Mac", "Open at login"), #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
+        add(tr("Vérifier les mises à jour chaque jour", "Check for updates daily"), #selector(toggleUpdates), on: store.bool(forKey: "checkUpdates"))
         menu.addItem(.separator())
-        add("Actualiser", #selector(refresh), key: "r")
-        add("Ouvrir la page Usage", #selector(openUsage))
-        add("Quitter", #selector(quit), key: "q")
+        add(tr("Actualiser", "Refresh"), #selector(refresh), key: "r")
+        add(tr("Ouvrir la page Usage", "Open the Usage page"), #selector(openUsage))
+        add(tr("Quitter", "Quit"), #selector(quit), key: "q")
         menu.addItem(.separator())
         add("Jauge Conso " + appVersion, nil)
         return menu
@@ -645,11 +658,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func showUpdate() {
         guard let version = availableVersion else { return }
         let box = NSAlert()
-        box.messageText = "Jauge Conso \(version) est disponible"
-        box.informativeText = "Tu utilises la version \(appVersion). Pour mettre à jour, colle cette commande dans le Terminal :\n\n\(updateCommand)"
-        box.addButton(withTitle: "Copier la commande")
-        box.addButton(withTitle: "Voir les nouveautés")
-        box.addButton(withTitle: "Plus tard")
+        box.messageText = tr("Jauge Conso \(version) est disponible", "Jauge Conso \(version) is available")
+        box.informativeText = tr("Tu utilises la version \(appVersion). Pour mettre à jour, colle cette commande dans le Terminal :", "You have version \(appVersion). To update, paste this command in Terminal:")
+            + "\n\n" + updateCommand
+        box.addButton(withTitle: tr("Copier la commande", "Copy command"))
+        box.addButton(withTitle: tr("Voir les nouveautés", "See what's new"))
+        box.addButton(withTitle: tr("Plus tard", "Later"))
         NSApp.activate(ignoringOtherApps: true)
         switch box.runModal() {
         case .alertFirstButtonReturn:
@@ -679,10 +693,13 @@ func selfTest() -> Bool {
         return false
     }
     let sample = "Current week (all models): 41% used · resets Dec 20 at 8am (Europe/Paris)\nCurrent session: 23% used · resets 7:30pm (Europe/Paris)\nCurrent week (Opus): 8% used\n91% of your usage was at >150k context"
-    let names = parseUsage(sample, now: now).map { "\($0.name) \(Int($0.pct))" }
-    if names != ["Session 23", "Semaine 41", "Semaine, Opus 8"] {
-        print("Échec du test : \(names)")
-        return false
+    for (language, expected) in [(true, ["Session 23", "Semaine 41", "Semaine, Opus 8"]), (false, ["Session 23", "Week 41", "Week, Opus 8"])] {
+        french = language
+        let names = parseUsage(sample, now: now).map { "\($0.name) \(Int($0.pct))" }
+        if names != expected {
+            print("Échec du test : \(names)")
+            return false
+        }
     }
     let versions = isNewer("1.10.0", than: "1.9") && isNewer("1.1.0", than: "1.0") && !isNewer("1.1", than: "1.1.0")
         && !isNewer("1.0.9", than: "1.1.0") && cleanVersion("v1.2.0") == "1.2.0" && cleanVersion("v1.2; rm") == nil
@@ -690,17 +707,47 @@ func selfTest() -> Bool {
     return versions
 }
 
+/// Image du README : la vraie interface, avec des valeurs d'exemple.
+@MainActor
+func renderPreview(to path: String) -> Bool {
+    let now = Date(), week: TimeInterval = 168 * 3600
+    let model = Model()
+    model.now = now
+    model.updated = now
+    model.message = nil
+    model.limits = [
+        Limit(id: "s", name: "Session", pct: 42, reset: now.addingTimeInterval(2.2 * 3600), span: 5 * 3600),
+        Limit(id: "w", name: tr("Semaine", "Week"), pct: 61, reset: now.addingTimeInterval(50 * 3600), span: week),
+        Limit(id: "o", name: tr("Semaine, Opus", "Week, Opus"), pct: 78, reset: now.addingTimeInterval(50 * 3600), span: week)
+    ]
+    let bar = menuBarImage([(label: "5h", pct: 42), (label: tr("7j", "7d"), pct: 78)])
+    let view = VStack(spacing: 18) {
+        Image(nsImage: bar).renderingMode(.template).foregroundColor(.white)
+            .padding(.horizontal, 14).padding(.vertical, 5)
+            .background(RoundedRectangle(cornerRadius: 7).fill(Color(white: 0.16)))
+        CardView(model: model, refresh: {}, hide: {})
+    }
+    .padding(28)
+    let renderer = ImageRenderer(content: view)
+    renderer.scale = 2
+    guard let image = renderer.cgImage,
+          let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { return false }
+    return (try? png.write(to: URL(fileURLWithPath: path))) != nil
+}
+
 @main
 enum Main {
     @MainActor static func main() {
         let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--lang"), i + 1 < args.count { french = args[i + 1] == "fr" }
+        if let i = args.firstIndex(of: "--render"), i + 1 < args.count { exit(renderPreview(to: args[i + 1]) ? 0 : 1) }
         if args.contains("--version") { print(appVersion); exit(0) }
         if args.contains("--selftest") { exit(selfTest() ? 0 : 1) }
         if args.contains("--unregister") { try? SMAppService.mainApp.unregister(); exit(0) }
         if args.contains("--print") {
             switch fetchUsage() {
             case .ok(let limits):
-                for l in limits { print("  \(l.name) : \(Int(l.pct.rounded())) %" + (l.reset.map { ", remise à zéro " + day($0) } ?? "")) }
+                for l in limits { print("  " + describe(l)) }
                 exit(0)
             case .fail(let text):
                 print("  " + text)
