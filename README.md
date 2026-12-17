@@ -42,7 +42,7 @@ La dernière commande est nécessaire : elle remplace l'app en cours par la nouv
 
 **« Claude Code est introuvable » ou « ne renvoie pas de limites ».** Lance `claude` dans un terminal, connecte-toi avec `/login`, puis vérifie que `/usage` affiche des barres. Une clé API n'a pas de limites d'abonnement à afficher.
 
-**Les chiffres ne sont pas ceux attendus.** L'app lit le compte connecté à Claude Code, qui peut être différent de celui de l'app Claude. `jauge-conso --print` affiche ce qu'elle lit.
+**Les chiffres ne sont pas ceux attendus.** L'app lit le compte connecté à Claude Code, qui peut être différent de celui de l'app Claude. Le menu de la jauge affiche le compte suivi. Pour en changer : `claude auth login`, puis « Actualiser ».
 
 **macOS bloque l'app.** Elle n'est pas signée par un développeur Apple. Sur un Mac d'entreprise, un outil de sécurité peut la refuser : vois avec l'équipe qui gère ton poste.
 
@@ -57,7 +57,7 @@ brew uninstall jauge-conso
 
 ## Données
 
-Toutes les 5 minutes, l'app lance `claude -p "/usage"` sur ton Mac et lit le résultat. Elle ne lit pas ton jeton de connexion et n'envoie ta consommation nulle part. Sa seule connexion directe est la vérification de version auprès de l'API GitHub.
+Toutes les 5 minutes, l'app lance `claude -p "/usage"` et `claude auth status` sur ton Mac et lit le résultat. Elle ne lit pas ton jeton de connexion et n'envoie ni ta consommation ni ton compte ailleurs. Sa seule connexion directe est la vérification de version auprès de l'API GitHub.
 
 ## Participer
 
