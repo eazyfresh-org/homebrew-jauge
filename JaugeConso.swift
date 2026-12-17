@@ -1,0 +1,610 @@
+import AppKit
+import Combine
+import ServiceManagement
+import SwiftUI
+import UserNotifications
+
+// MARK: - Données
+
+struct Limit: Codable, Equatable {
+    var id: String
+    var name: String
+    var pct: Double
+    var reset: Date?
+    var span: TimeInterval // durée de la fenêtre, 0 si inconnue
+
+    var isSession: Bool { span == 5 * 3600 }
+    var isWeek: Bool { span == 168 * 3600 }
+}
+
+struct Pace {
+    var elapsed: Double?
+    var text: String?
+    var risk = false
+}
+
+enum Reading {
+    case ok([Limit])
+    case fail(String)
+}
+
+func frDate(_ date: Date, _ format: String) -> String {
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "fr_FR")
+    f.dateFormat = format
+    return f.string(from: date)
+}
+func hour(_ d: Date) -> String { frDate(d, "HH:mm") }
+func day(_ d: Date) -> String { frDate(d, "EEE HH:mm") }
+
+func remaining(_ seconds: TimeInterval) -> String {
+    let m = max(0, Int((seconds / 60).rounded()))
+    let d = m / 1440, h = (m % 1440) / 60
+    if d > 0 { return "\(d) j \(h) h" }
+    if h > 0 { return "\(h) h " + String(format: "%02d", m % 60) }
+    return "\(m) min"
+}
+
+func groups(_ pattern: String, _ text: String) -> [String?]? {
+    guard let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+          let m = re.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
+    return (0..<m.numberOfRanges).map { i in
+        Range(m.range(at: i), in: text).map { String(text[$0]) }
+    }
+}
+
+/// "Dec 20 at 6:59am (Europe/Paris)" ou "6:59pm (Europe/Paris)"
+func parseReset(_ text: String, now: Date) -> Date? {
+    let pattern = #"(?:([a-z]{3})[a-z]* (\d{1,2})(?:, \d{4})?,?(?: at)? )?(\d{1,2})(?::(\d\d))?\s*([ap]m)(?:\s*\(([^)]+)\))?"#
+    guard let g = groups(pattern, text), let h = g[3].flatMap({ Int($0) }), let half = g[5] else { return nil }
+    var cal = Calendar(identifier: .gregorian)
+    if let zone = g[6] {
+        guard let tz = TimeZone(identifier: zone) else { return nil }
+        cal.timeZone = tz
+    }
+    var c = cal.dateComponents([.year, .month, .day], from: now)
+    c.hour = h % 12 + (half.lowercased() == "pm" ? 12 : 0)
+    c.minute = g[4].flatMap { Int($0) } ?? 0
+    if let month = g[1], let d = g[2].flatMap({ Int($0) }) {
+        let names = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+        guard let i = names.firstIndex(of: month.lowercased()) else { return nil }
+        c.month = i + 1
+        c.day = d
+        guard let date = cal.date(from: c) else { return nil }
+        if date < now.addingTimeInterval(-180 * 86400) {
+            c.year = (c.year ?? 0) + 1
+            return cal.date(from: c)
+        }
+        return date
+    }
+    guard let date = cal.date(from: c) else { return nil }
+    return date < now.addingTimeInterval(-60) ? cal.date(byAdding: .day, value: 1, to: date) : date
+}
+
+func parseUsage(_ text: String, now: Date) -> [Limit] {
+    var out: [Limit] = []
+    for line in text.components(separatedBy: "\n") {
+        guard let g = groups(#"^\s*([^:%]+):\s*(\d+(?:\.\d+)?)% used(?:.*?resets\s+(.+))?"#, line),
+              let raw = g[1]?.trimmingCharacters(in: .whitespaces),
+              let pct = g[2].flatMap({ Double($0) }) else { continue }
+        let low = raw.lowercased()
+        let session = low.contains("session"), week = low.contains("week")
+        var name = raw
+        if session {
+            name = "Session"
+        } else if week {
+            let scope = groups(#"\(([^)]+)\)"#, raw)?[1] ?? "all"
+            name = scope.lowercased().contains("all")
+                ? "Semaine" : "Semaine, " + scope.replacingOccurrences(of: " only", with: "")
+        }
+        out.append(Limit(id: raw, name: name, pct: pct,
+                         reset: g[3].flatMap { parseReset($0, now: now) },
+                         span: session ? 5 * 3600 : week ? 168 * 3600 : 0))
+    }
+    return out.filter { $0.isSession } + out.filter { !$0.isSession }
+}
+
+/// Projection au rythme moyen depuis le début de la fenêtre.
+func pace(_ l: Limit, now: Date) -> Pace {
+    var p = Pace()
+    if l.pct >= 100 { p.text = "Limite atteinte" }
+    guard let reset = l.reset, l.span > 0 else { return p }
+    let e = min(1, max(0, 1 - reset.timeIntervalSince(now) / l.span))
+    p.elapsed = e
+    guard l.pct < 100, l.pct > 0, e >= 0.1 else { return p }
+    let final = l.pct / e
+    if final >= 100 {
+        p.risk = true
+        let hit = now.addingTimeInterval((100 - l.pct) / l.pct * e * l.span)
+        p.text = "À ce rythme, limite vers " + (l.isWeek ? day(hit) : hour(hit))
+    } else {
+        p.text = "À ce rythme, \(Int(final.rounded())) % à la fin"
+    }
+    return p
+}
+
+// MARK: - Lecture via Claude Code
+
+// Commande locale : aucun appel de modèle, et l'app ne lit jamais le jeton de connexion.
+let usageCommand = #"""
+C=""
+for p in "$HOME/.local/bin/claude" /opt/homebrew/bin/claude /usr/local/bin/claude "$HOME/.claude/local/claude"; do
+  [ -x "$p" ] && C="$p" && break
+done
+[ -z "$C" ] && C=$(/bin/zsh -lic 'whence -p claude' </dev/null 2>/dev/null | tail -n 1)
+[ -x "$C" ] || { echo NOCLI; exit 0; }
+export PATH="$(dirname "$C"):/opt/homebrew/bin:/usr/local/bin:$PATH"
+cd "${TMPDIR:-/tmp}"
+exec "$C" -p "/usage" --output-format json --no-session-persistence --setting-sources user --strict-mcp-config --settings '{"disableAllHooks":true}'
+"""#
+
+func fetchUsage() -> Reading {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/bin/sh")
+    process.arguments = ["-c", usageCommand]
+    let pipe = Pipe()
+    process.standardOutput = pipe
+    process.standardError = pipe
+    process.standardInput = FileHandle.nullDevice
+    do { try process.run() } catch { return .fail("Lecture impossible : \(error.localizedDescription)") }
+    let timeout = DispatchWorkItem { if process.isRunning { process.terminate() } }
+    DispatchQueue.global().asyncAfter(deadline: .now() + 60, execute: timeout)
+    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    timeout.cancel()
+
+    let output = String(decoding: data, as: UTF8.self)
+    if output.hasPrefix("NOCLI") {
+        return .fail("Claude Code est introuvable sur ce Mac. Installe-le, connecte-toi avec /login, puis actualise.")
+    }
+    var text = output
+    for line in output.components(separatedBy: "\n") where line.hasPrefix("{") {
+        if let json = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+           let result = json["result"] as? String { text = result }
+    }
+    let limits = parseUsage(text, now: Date())
+    if !limits.isEmpty { return .ok(limits) }
+    if text.contains("Estimated cost") {
+        return .fail("Claude Code ne renvoie pas de limites. Vérifie dans un terminal que /login utilise ton abonnement et que /usage affiche des barres.")
+    }
+    let detail = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    return .fail("Lecture impossible : " + (detail.isEmpty ? "aucune réponse de Claude Code" : String(detail.prefix(160))))
+}
+
+// MARK: - Interface
+
+final class Model: ObservableObject {
+    @Published var limits: [Limit] = []
+    @Published var updated: Date?
+    @Published var message: String? = "Lecture de ta consommation…"
+    @Published var busy = false
+    @Published var now = Date()
+
+    /// Une fenêtre dont l'heure de remise à zéro est passée repart de 0.
+    var current: [Limit] {
+        limits.map { limit in
+            var l = limit
+            if let r = l.reset, r <= now { l.pct = 0; l.reset = nil }
+            return l
+        }
+    }
+}
+
+extension Color {
+    static let sea = Color(red: 0.039, green: 0.145, blue: 0.251)
+    static let track = Color(red: 0.114, green: 0.255, blue: 0.388)
+    static let sky = Color(red: 0.561, green: 0.827, blue: 1)
+    static let hot = Color(red: 1, green: 0.361, blue: 0.541)
+    static let soft = Color(red: 0.725, green: 0.804, blue: 0.878)
+}
+
+/// Barre avec le pourcentage écrit dedans. Le texte change de couleur là où la barre est remplie.
+struct UsageBar: View {
+    var pct: Double
+    var elapsed: Double?
+    var color: Color
+    var height: CGFloat
+
+    private func label(_ ink: Color) -> some View {
+        Text("\(Int(pct.rounded())) %")
+            .font(.system(size: height * 0.58, weight: .semibold))
+            .monospacedDigit()
+            .foregroundColor(ink)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    var body: some View {
+        VStack(spacing: 2) {
+            GeometryReader { geo in
+                let filled = geo.size.width * CGFloat(min(100, max(0, pct)) / 100)
+                ZStack(alignment: .leading) {
+                    Color.track
+                    label(.white)
+                    ZStack {
+                        color
+                        label(.sea)
+                    }
+                    .mask(alignment: .leading) { Rectangle().frame(width: filled) }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            }
+            .frame(height: height)
+            if let e = elapsed {
+                GeometryReader { geo in
+                    Image(systemName: "arrowtriangle.up.fill")
+                        .font(.system(size: 7))
+                        .foregroundColor(.white)
+                        .position(x: min(geo.size.width - 5, max(5, geo.size.width * CGFloat(e))), y: 4)
+                }
+                .frame(height: 8)
+                .help("Temps écoulé dans la fenêtre")
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(Int(pct.rounded())) % utilisés")
+    }
+}
+
+struct LimitView: View {
+    var limit: Limit
+    var now: Date
+    var large: Bool
+
+    var body: some View {
+        let p = pace(limit, now: now)
+        let alert = limit.pct >= 80 || p.risk
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text(limit.name).font(.system(size: 14, weight: .medium)).foregroundColor(.white)
+                Spacer()
+                Text(limit.reset.map { "reste " + remaining($0.timeIntervalSince(now)) } ?? "pas de fenêtre en cours")
+                    .font(.system(size: 12)).foregroundColor(.soft)
+            }
+            UsageBar(pct: limit.pct, elapsed: p.elapsed, color: alert ? .hot : .sky, height: large ? 30 : 22)
+            if let note = p.text {
+                Text(note).font(.system(size: 12)).foregroundColor(.soft)
+            }
+        }
+    }
+}
+
+/// Image de la barre des menus : « 5h [ 23 % ]  7j [ 41 % ] ».
+/// Image « template » : macOS la colore selon le thème de la barre des menus.
+func menuBarImage(_ items: [(label: String, pct: Double)]) -> NSImage {
+    let pill = CGSize(width: 42, height: 15), labelWidth: CGFloat = 17, gap: CGFloat = 8
+    let width = CGFloat(items.count) * (labelWidth + pill.width + gap) - gap
+    let image = NSImage(size: NSSize(width: width, height: 18), flipped: false) { _ in
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+        func line(_ text: String, _ size: CGFloat) -> CTLine {
+            let font = NSFont.monospacedDigitSystemFont(ofSize: size, weight: .semibold)
+            return CTLineCreateWithAttributedString(
+                NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: NSColor.black]))
+        }
+        // Calque isolé : le texte évidé ne perce que la barre, pas le fond.
+        ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+        ctx.textMatrix = .identity
+        var x: CGFloat = 0
+        for item in items {
+            ctx.textPosition = CGPoint(x: x, y: 5.5)
+            CTLineDraw(line(item.label, 10), ctx)
+
+            let rect = CGRect(x: x + labelWidth, y: 1.5, width: pill.width, height: pill.height)
+            let filled = rect.width * CGFloat(min(100, max(0, item.pct)) / 100)
+            let number = line("\(Int(item.pct.rounded())) %", 10.5)
+            let origin = CGPoint(x: rect.midX - CGFloat(CTLineGetTypographicBounds(number, nil, nil, nil)) / 2, y: 5.5)
+
+            ctx.saveGState()
+            ctx.addPath(CGPath(roundedRect: rect, cornerWidth: 4.5, cornerHeight: 4.5, transform: nil))
+            ctx.clip()
+            let full = CGRect(x: rect.minX, y: rect.minY, width: filled, height: rect.height)
+            let empty = CGRect(x: rect.minX + filled, y: rect.minY, width: rect.width - filled, height: rect.height)
+            ctx.saveGState()
+            ctx.clip(to: empty)
+            ctx.setFillColor(CGColor(gray: 0, alpha: 0.25))
+            ctx.fill(empty)
+            ctx.textPosition = origin
+            CTLineDraw(number, ctx)
+            ctx.restoreGState()
+            ctx.saveGState()
+            ctx.clip(to: full)
+            ctx.setFillColor(CGColor(gray: 0, alpha: 1))
+            ctx.fill(full)
+            ctx.setBlendMode(.destinationOut)
+            ctx.textPosition = origin
+            CTLineDraw(number, ctx)
+            ctx.restoreGState()
+            ctx.restoreGState()
+            x += labelWidth + pill.width + gap
+        }
+        ctx.endTransparencyLayer()
+        return true
+    }
+    image.isTemplate = true
+    return image
+}
+
+struct CardView: View {
+    @ObservedObject var model: Model
+    var refresh: () -> Void
+    var hide: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(model.current, id: \.id) { l in
+                LimitView(limit: l, now: model.now, large: l.id == model.current.first?.id)
+            }
+            if let message = model.message {
+                Text(message).font(.system(size: 13)).foregroundColor(.white)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 14) {
+                Text(model.updated.map { "Mis à jour à " + hour($0) } ?? "")
+                Spacer()
+                Button(action: refresh) {
+                    Image(systemName: model.busy ? "hourglass" : "arrow.clockwise")
+                        .frame(width: 22, height: 22).contentShape(Rectangle())
+                }
+                .help("Actualiser").accessibilityLabel("Actualiser")
+                Button(action: hide) {
+                    Image(systemName: "minus").frame(width: 22, height: 22).contentShape(Rectangle())
+                }
+                .help("Masquer (reste dans la barre des menus)").accessibilityLabel("Masquer")
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 12))
+            .foregroundColor(.soft)
+        }
+        .padding(EdgeInsets(top: 14, leading: 18, bottom: 12, trailing: 18))
+        .frame(width: 300)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.sea))
+        .environment(\.colorScheme, .dark)
+    }
+}
+
+/// Les boutons réagissent au premier clic, même quand une autre app est active.
+final class HostView: NSHostingView<CardView> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound])
+    }
+}
+
+// MARK: - App
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private let model = Model()
+    private let presenter = NotificationPresenter()
+    private let store = UserDefaults.standard
+    private var status: NSStatusItem!
+    private var panel: NSPanel!
+    private var host: HostView!
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        store.register(defaults: ["floating": true, "alerts": true, "visible": true])
+        if let data = store.data(forKey: "limits"), let saved = try? JSONDecoder().decode([Limit].self, from: data) {
+            model.limits = saved
+            model.updated = store.object(forKey: "updated") as? Date
+            model.message = nil
+        }
+
+        status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        status.button?.image = NSImage(systemSymbolName: "gauge", accessibilityDescription: "Jauge de conso")
+
+        host = HostView(rootView: CardView(model: model,
+                                           refresh: { [weak self] in self?.refresh() },
+                                           hide: { [weak self] in self?.toggleWidget() }))
+        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 300, height: 300),
+                        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.contentView = host
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.hidesOnDeactivate = false
+        panel.isMovableByWindowBackground = true
+        panel.isReleasedWhenClosed = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        applyLevel()
+        fit()
+        if !panel.setFrameUsingName("widget"), let area = NSScreen.main?.visibleFrame {
+            panel.setFrameTopLeftPoint(NSPoint(x: area.maxX - 316, y: area.maxY - 16))
+        }
+        panel.setFrameAutosaveName("widget")
+        if store.bool(forKey: "visible") { panel.orderFrontRegardless() }
+
+        let center = UNUserNotificationCenter.current()
+        center.delegate = presenter
+        center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+
+        if !store.bool(forKey: "loginItemDone") {
+            store.set(true, forKey: "loginItemDone")
+            try? SMAppService.mainApp.register()
+        }
+
+        update()
+        refresh()
+        Timer.scheduledTimer(timeInterval: 300, target: self, selector: #selector(refresh), userInfo: nil, repeats: true)
+        Timer.scheduledTimer(timeInterval: 30, target: self, selector: #selector(update), userInfo: nil, repeats: true)
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(refresh),
+                                                          name: NSWorkspace.didWakeNotification, object: nil)
+    }
+
+    /// Rouvrir l'app depuis Spotlight ou le Finder réaffiche le widget.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !panel.isVisible { toggleWidget() }
+        return true
+    }
+
+    @objc private func refresh() {
+        guard !model.busy else { return }
+        model.busy = true
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let reading = fetchUsage()
+            DispatchQueue.main.async { [weak self] in self?.apply(reading) }
+        }
+    }
+
+    private func apply(_ reading: Reading) {
+        model.busy = false
+        switch reading {
+        case .ok(let limits):
+            model.limits = limits
+            model.updated = Date()
+            model.message = nil
+            store.set(try? JSONEncoder().encode(limits), forKey: "limits")
+            store.set(model.updated, forKey: "updated")
+            alert(limits)
+        case .fail(let text):
+            model.message = text
+        }
+        update()
+    }
+
+    private func alert(_ limits: [Limit]) {
+        guard store.bool(forKey: "alerts") else { return }
+        var sent = store.dictionary(forKey: "sent") as? [String: Int] ?? [:]
+        let today = Date().timeIntervalSince1970 / 3600
+        sent = sent.filter { (Double($0.key.components(separatedBy: "|").last ?? "") ?? 0) > today - 24 }
+        for l in limits {
+            let step = l.pct >= 95 ? 95 : l.pct >= 80 ? 80 : 0
+            let key = l.id + "|" + String(Int((((l.reset ?? Date()).timeIntervalSince1970) / 3600).rounded()))
+            guard step > (sent[key] ?? 0) else { continue }
+            sent[key] = step
+            let content = UNMutableNotificationContent()
+            content.title = "\(l.name) : \(Int(l.pct.rounded())) % utilisés"
+            if let reset = l.reset { content.body = "Remise à zéro " + day(reset) }
+            content.sound = .default
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: key, content: content, trigger: nil))
+        }
+        store.set(sent, forKey: "sent")
+    }
+
+    @objc private func update() {
+        model.now = Date()
+        let limits = model.current
+        var items: [(label: String, pct: Double)] = []
+        if let s = limits.first(where: { $0.isSession }) { items.append((label: "5h", pct: s.pct)) }
+        if let w = limits.filter({ $0.isWeek }).map({ $0.pct }).max() { items.append((label: "7j", pct: w)) }
+        if items.isEmpty {
+            status.button?.image = NSImage(systemSymbolName: "gauge", accessibilityDescription: "Jauge de conso")
+        } else {
+            status.button?.image = menuBarImage(items)
+        }
+        let summary = items.map { "\($0.label) : \(Int($0.pct.rounded())) %" }.joined(separator: ", ")
+        status.button?.toolTip = "Consommation Claude " + summary
+        status.button?.setAccessibilityLabel("Consommation Claude " + summary)
+        status.menu = buildMenu(limits)
+        DispatchQueue.main.async { [weak self] in self?.fit() }
+    }
+
+    private func buildMenu(_ limits: [Limit]) -> NSMenu {
+        let menu = NSMenu()
+        func add(_ title: String, _ action: Selector?, on: Bool? = nil, key: String = "") {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            if action != nil { item.target = self }
+            if let on = on { item.state = on ? .on : .off }
+            menu.addItem(item)
+        }
+        for l in limits {
+            add("\(l.name) : \(Int(l.pct.rounded())) %" + (l.reset.map { ", remise à zéro " + day($0) } ?? ""), nil)
+        }
+        if !limits.isEmpty { menu.addItem(.separator()) }
+        add("Widget flottant", #selector(toggleWidget), on: panel.isVisible)
+        add("Toujours au premier plan", #selector(toggleFloating), on: store.bool(forKey: "floating"))
+        add("Alertes à 80 % et 95 %", #selector(toggleAlerts), on: store.bool(forKey: "alerts"))
+        add("Ouvrir au démarrage du Mac", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
+        menu.addItem(.separator())
+        add("Actualiser", #selector(refresh), key: "r")
+        add("Ouvrir la page Usage", #selector(openUsage))
+        add("Quitter", #selector(quit), key: "q")
+        return menu
+    }
+
+    /// Ajuste la hauteur au contenu en gardant le coin supérieur droit en place.
+    private func fit() {
+        host.layoutSubtreeIfNeeded()
+        let size = host.fittingSize
+        guard size.height > 0, size != panel.frame.size else { return }
+        let f = panel.frame
+        panel.setFrame(NSRect(x: f.maxX - size.width, y: f.maxY - size.height, width: size.width, height: size.height), display: true)
+        panel.invalidateShadow()
+    }
+
+    private func applyLevel() { panel.level = store.bool(forKey: "floating") ? .floating : .normal }
+
+    @objc private func toggleWidget() {
+        if panel.isVisible { panel.orderOut(nil) } else { panel.orderFrontRegardless() }
+        store.set(panel.isVisible, forKey: "visible")
+        update()
+    }
+    @objc private func toggleFloating() {
+        store.set(!store.bool(forKey: "floating"), forKey: "floating")
+        applyLevel()
+        update()
+    }
+    @objc private func toggleAlerts() {
+        store.set(!store.bool(forKey: "alerts"), forKey: "alerts")
+        update()
+    }
+    @objc private func toggleLogin() {
+        do {
+            if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() }
+            else { try SMAppService.mainApp.register() }
+        } catch {
+            SMAppService.openSystemSettingsLoginItems()
+        }
+        update()
+    }
+    @objc private func openUsage() {
+        if let url = URL(string: "https://claude.ai/settings/usage") { NSWorkspace.shared.open(url) }
+    }
+    @objc private func quit() { NSApp.terminate(nil) }
+}
+
+// MARK: - Démarrage
+
+func selfTest() -> Bool {
+    let iso = ISO8601DateFormatter()
+    let now = iso.date(from: "2026-12-17T16:55:00Z")!
+    let dates = [("Dec 20 at 6:59am (UTC)", "2026-12-20T06:59:00Z"), ("Jan 2 at 8pm (Europe/Paris)", "2027-01-02T19:00:00Z"),
+                 ("7:30pm (Europe/Paris)", "2026-12-17T18:30:00Z"), ("2am (Europe/Paris)", "2026-12-18T01:00:00Z")]
+    for (text, expected) in dates where parseReset(text, now: now) != iso.date(from: expected) {
+        print("Échec du test : \(text)")
+        return false
+    }
+    let sample = "Current week (all models): 41% used · resets Dec 20 at 8am (Europe/Paris)\nCurrent session: 23% used · resets 7:30pm (Europe/Paris)\nCurrent week (Opus): 8% used\n91% of your usage was at >150k context"
+    let names = parseUsage(sample, now: now).map { "\($0.name) \(Int($0.pct))" }
+    if names != ["Session 23", "Semaine 41", "Semaine, Opus 8"] {
+        print("Échec du test : \(names)")
+        return false
+    }
+    return true
+}
+
+@main
+enum Main {
+    @MainActor static func main() {
+        let args = CommandLine.arguments
+        if args.contains("--selftest") { exit(selfTest() ? 0 : 1) }
+        if args.contains("--unregister") { try? SMAppService.mainApp.unregister(); exit(0) }
+        if args.contains("--print") {
+            switch fetchUsage() {
+            case .ok(let limits):
+                for l in limits { print("  \(l.name) : \(Int(l.pct.rounded())) %" + (l.reset.map { ", remise à zéro " + day($0) } ?? "")) }
+                exit(0)
+            case .fail(let text):
+                print("  " + text)
+                exit(1)
+            }
+        }
+        let app = NSApplication.shared
+        let delegate = AppDelegate()
+        app.delegate = delegate
+        app.setActivationPolicy(.accessory)
+        withExtendedLifetime(delegate) { app.run() }
+    }
+}
