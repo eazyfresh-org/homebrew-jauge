@@ -666,10 +666,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let on = on { item.state = on ? .on : .off }
             menu.addItem(item)
         }
-        if let version = availableVersion {
-            add(tr("Version \(version) disponible…", "Version \(version) available…"), #selector(showUpdate))
-            menu.addItem(.separator())
-        }
         let account = store.string(forKey: "account")
         if let account = account { add(tr("Compte : ", "Account: ") + account, nil) }
         for l in limits {
@@ -691,6 +687,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(styleItem)
         add(tr("Alertes à 80 % et 95 %", "Alerts at 80% and 95%"), #selector(toggleAlerts), on: store.bool(forKey: "alerts"))
         add(tr("Ouvrir au démarrage du Mac", "Open at login"), #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
+        menu.addItem(.separator())
+        if let version = availableVersion {
+            let title = tr("Version \(version) disponible…", "Version \(version) available…")
+            add(title, #selector(showUpdate))
+            let bold = NSFont.boldSystemFont(ofSize: NSFont.menuFont(ofSize: 0).pointSize)
+            menu.items.last?.attributedTitle = NSAttributedString(string: title, attributes: [.font: bold])
+        }
         add(tr("Vérifier les mises à jour chaque jour", "Check for updates daily"), #selector(toggleUpdates), on: store.bool(forKey: "checkUpdates"))
         menu.addItem(.separator())
         add(tr("Actualiser", "Refresh"), #selector(refresh), key: "r")
