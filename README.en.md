@@ -76,6 +76,10 @@ brew uninstall jauge-conso
 
 Every 5 minutes (adjustable), except while the screen is locked, the app runs `claude -p "/usage"` and `claude auth status` on your Mac and reads the result. It doesn't read your sign-in token and sends neither your usage nor your account anywhere. Its only direct connection is the version check with the GitHub API.
 
-## Licence
+## Contributing
+
+See [CONTRIBUTING.en.md](CONTRIBUTING.en.md). Each merge into `main` releases the version at the top of `CHANGELOG.md` if it doesn't exist yet. GitHub then tests the install and creates the release, which notifies users. Without a new section, nothing is released.
+
+## License
 
 [MIT](LICENSE)

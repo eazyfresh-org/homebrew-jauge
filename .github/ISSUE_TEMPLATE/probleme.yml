@@ -1,4 +1,4 @@
-name: Problème / Bug
+name: Problème / Problem
 description: Signaler un problème avec Jauge Conso / Report a problem
 labels: [bug]
 body:
@@ -13,20 +13,20 @@ body:
     id: macos
     attributes:
       label: Version de macOS / macOS version
-      description: Résultat de `sw_vers -productVersion`
+      description: Résultat de / Output of `sw_vers -productVersion`
     validations:
       required: true
   - type: input
     id: version
     attributes:
-      label: Version de Jauge Conso
-      description: Résultat de `jauge-conso --version`
+      label: Version de Jauge Conso / Jauge Conso version
+      description: Résultat de / Output of `jauge-conso --version`
     validations:
       required: true
   - type: textarea
     id: print
     attributes:
-      label: Résultat de `jauge-conso --print`
+      label: Résultat de / Output of `jauge-conso --print`
       description: Cette sortie montre tes pourcentages de consommation. Masque-les si tu veux. / It shows your usage percentages; hide them if you like.
       render: text
     validations:

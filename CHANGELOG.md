@@ -1,10 +1,25 @@
 # Versions
 
-Les numéros suivent [SemVer](https://semver.org/lang/fr/).
+Les numéros suivent [SemVer](https://semver.org/lang/fr/). Chaque version est décrite en français, puis en anglais.
+Version numbers follow [SemVer](https://semver.org/). Each version is described in French, then in English.
+
+## 1.7.2
+
+- Les menus et boutons fournis par macOS (copier, coller, choix de couleur…) suivent la langue du Mac, comme le reste de l'app : français, sinon anglais. Ils restaient en français.
+- La description de l'icône pour VoiceOver est traduite.
+
+*English*
+
+- Menus and buttons provided by macOS (copy, paste, color picker…) now follow the Mac's language, like the rest of the app: French, otherwise English. They stayed in French.
+- The icon's VoiceOver description is translated.
 
 ## 1.7.1
 
 - Corrige la mise à jour vers 1.7.0, qui ne compilait pas avec les outils de développement installés par Homebrew.
+
+*English*
+
+- Fixes the update to 1.7.0, which didn't build with the developer tools Homebrew uses.
 
 ## 1.7.0
 
@@ -14,10 +29,23 @@ Les numéros suivent [SemVer](https://semver.org/lang/fr/).
 - Les Réglages montrent la conso finale des semaines passées (jusqu'à 6 mois) et leur moyenne.
 - L'app consomme moins : chemin de Claude Code mémorisé, compte relu une fois par heure, menu construit à l'ouverture, aucune lecture écran verrouillé ou en veille, réveils du processeur regroupés.
 
+*English*
+
+- A notification when a limit that triggered an alert goes back to zero, so you know when to pick up again.
+- Optionally, clicking the menu bar icon opens the widget right below it. The menu then opens with a right-click.
+- No alerts at night, with adjustable hours. An alert due during the pause arrives in the morning.
+- Settings show the final usage of past weeks (up to 6 months) and their average.
+- The app uses less: Claude Code's path is remembered, the account is read once an hour, the menu is built when it opens, nothing is read while the screen is locked or asleep, and CPU wake-ups are grouped.
+
 ## 1.6.1
 
 - La fenêtre Réglages tient sur un petit écran : elle défile et se redimensionne.
 - Le widget se déplace de nouveau en le faisant glisser par une zone vide.
+
+*English*
+
+- The Settings window fits on a small screen: it scrolls and can be resized.
+- The widget can be dragged again by an empty area.
 
 ## 1.6.0
 
@@ -26,21 +54,44 @@ Les numéros suivent [SemVer](https://semver.org/lang/fr/).
 - Raccourci ⌥⌘J pour afficher ou masquer le widget depuis n'importe quelle app. Désactivable.
 - Le widget montre la courbe de la semaine, avec en pointillés un rythme régulier jusqu'à 100 %.
 
+*English*
+
+- The widget uses Liquid Glass on macOS 26 and frosted glass on earlier versions. It follows the Mac's light or dark mode. Night blue is still available.
+- New Settings window ("Settings…" menu or Cmd + ,): bar color, compact layout, opacity, gauges shown in the widget and the menu bar, alert thresholds, refresh interval. The settings that were in the menu are now here.
+- ⌥⌘J shortcut to show or hide the widget from any app. Can be turned off.
+- The widget shows this week's curve, with a dotted steady pace up to 100%.
+
 ## 1.5.0
 
 - Mise à jour en un clic depuis le menu : l'app lance Homebrew, puis se rouvre. Plus besoin du Terminal.
 - Nouvelle alerte quand la limite approche au rythme actuel : moins d'une heure avant pour la session, moins d'un jour pour la semaine.
 - La jauge se grise et le widget l'indique quand les chiffres ont plus de 15 minutes.
 
+*English*
+
+- One-click update from the menu: the app runs Homebrew, then reopens. No more Terminal.
+- New alert when the limit is near at the current pace: less than an hour away for the session, less than a day for the week.
+- The gauge greys out, and the widget says so, when the numbers are more than 15 minutes old.
+
 ## 1.4.0
 
 - Le menu affiche le compte suivi : celui connecté à Claude Code, qui peut être différent de celui de l'app Claude.
 - Quand une mise à jour est disponible, elle s'affiche en gras juste au-dessus de « Vérifier les mises à jour chaque jour ».
 
+*English*
+
+- The menu shows the account being tracked: the one signed in to Claude Code, which can differ from the Claude app's.
+- When an update is available, it shows in bold right above "Check for updates daily".
+
 ## 1.3.0
 
 - L'icône de la barre des menus peut s'afficher en jauges, en anneaux ou en texte (menu « Style de l'icône »).
 - Quand l'app est en anglais, les dates le sont aussi, même si le Mac est réglé dans une autre langue.
+
+*English*
+
+- The menu bar icon can show gauges, rings or text ("Icon style" menu).
+- When the app is in English, dates are too, even if the Mac uses another language for formats.
 
 ## 1.2.0
 
@@ -49,6 +100,13 @@ Les numéros suivent [SemVer](https://semver.org/lang/fr/).
 - L'app a une icône, visible dans Spotlight et les notifications.
 - `jauge-conso --uninstall` remplace `--desinstaller`, qui marche toujours.
 
+*English*
+
+- The app is available in English. It follows the Mac's language.
+- The menu clearly offers "Show widget" or "Hide widget".
+- The app has an icon, visible in Spotlight and notifications.
+- `jauge-conso --uninstall` replaces `--desinstaller`, which still works.
+
 ## 1.1.0
 
 - Vérification quotidienne des mises à jour, avec notification et commande à copier depuis le menu. Désactivable.
@@ -56,6 +114,17 @@ Les numéros suivent [SemVer](https://semver.org/lang/fr/).
 - L'ouverture au démarrage est réinscrite après chaque mise à jour.
 - La commande `jauge-conso` attend la fermeture de l'ancienne version avant de lancer la nouvelle.
 
+*English*
+
+- Daily update check, with a notification and a command to copy from the menu. Can be turned off.
+- The version number shows in the menu and with `jauge-conso --version`.
+- Open at login is registered again after each update.
+- The `jauge-conso` command waits for the old version to quit before starting the new one.
+
 ## 1.0
 
 - Première version : mini-barres dans la barre des menus, widget flottant, projection et alertes à 80 % et 95 %.
+
+*English*
+
+- First version: mini bars in the menu bar, floating widget, projection, and alerts at 80% and 95%.
