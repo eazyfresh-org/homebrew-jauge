@@ -93,3 +93,28 @@ func menuBarRings(_ items: [(label: String, pct: Double)]) -> NSImage {
     image.isTemplate = true
     return image
 }
+
+/// Largeur d'une jauge et de son écart dans chaque style d'icône, pour colorer chacune à part.
+let gaugeSlot: CGFloat = 17 + 42 + 8
+let ringSlot: CGFloat = 17 + 13 + 8
+
+/// Couleur d'alerte d'une jauge : orange au premier seuil, rouge au second, rien en dessous.
+func alertColor(_ pct: Double, low: Int, high: Int) -> NSColor? {
+    pct >= Double(high) ? .systemRed : pct >= Double(low) ? .systemOrange : nil
+}
+
+/// Icône colorée : les jauges en alerte prennent leur couleur, les autres celle du texte de la barre des menus.
+/// Dessinée au moment de l'affichage, elle suit le thème clair ou sombre de la barre.
+func coloredIcon(_ template: NSImage, slot: CGFloat, colors: [NSColor?]) -> NSImage {
+    NSImage(size: template.size, flipped: false) { rect in
+        template.draw(in: rect)
+        NSColor.labelColor.set()
+        rect.fill(using: .sourceAtop)
+        for (i, color) in colors.enumerated() {
+            guard let color = color else { continue }
+            color.set()
+            NSRect(x: CGFloat(i) * slot, y: 0, width: slot, height: rect.height).fill(using: .sourceAtop)
+        }
+        return true
+    }
+}

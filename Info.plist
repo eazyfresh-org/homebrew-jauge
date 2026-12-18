@@ -13,4 +13,8 @@
   <key>CFBundleAllowMixedLocalizations</key><true/>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
+  <key>CFBundleURLTypes</key><array><dict>
+    <key>CFBundleURLName</key><string>local.jauge-conso</string>
+    <key>CFBundleURLSchemes</key><array><string>jauge-conso</string></array>
+  </dict></array>
 </dict></plist>

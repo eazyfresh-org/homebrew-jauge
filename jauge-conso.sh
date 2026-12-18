@@ -26,11 +26,11 @@ case "${1:-}" in
       chmod -R u+w "$APP"
       open "$APP"
       say "Jauge Conso est lancée : regarde la barre des menus." "Jauge Conso is running: look in the menu bar." ;;
-  --print|--version) exec "$SRC/Contents/MacOS/JaugeConso" "$1" ;;
+  --print|--json|--version) exec "$SRC/Contents/MacOS/JaugeConso" "$1" ;;
   --uninstall|--desinstaller)
       stop_app
       if [ -x "$BIN" ]; then "$BIN" --unregister || true; fi
       rm -rf "$APP"
       say "App retirée. Termine avec : brew uninstall jauge-conso" "App removed. Finish with: brew uninstall jauge-conso" ;;
-  *) echo "Usage: jauge-conso [--print | --version | --uninstall]"; exit 1 ;;
+  *) echo "Usage: jauge-conso [--print | --json | --version | --uninstall]"; exit 1 ;;
 esac

@@ -106,6 +106,26 @@ func chartPoints(_ history: [[Double]], limit: Limit, now: Date) -> [(t: Date, p
     return [first] + saved + [(now, limit.pct)]
 }
 
+/// Budget du jour pour finir la semaine juste à 100 % : ce qui restait en début de journée, divisé par les jours restants.
+/// Rend ce qui est permis aujourd'hui et ce qui est déjà utilisé, en points de pourcentage.
+func dailyBudget(_ l: Limit, history: [[Double]], now: Date, calendar: Calendar = .current) -> (allowed: Double, used: Double)? {
+    guard l.kind == "week", let reset = l.reset, reset > now, l.span > 0 else { return nil }
+    let start = reset.addingTimeInterval(-l.span)
+    let dayStart = max(calendar.startOfDay(for: now), start)
+    let points = history.filter { $0.count == 2 && $0[0] >= start.timeIntervalSince1970 }
+    let atDayStart: Double
+    if dayStart == start {
+        atDayStart = 0
+    } else if let before = points.last(where: { $0[0] <= dayStart.timeIntervalSince1970 }) {
+        atDayStart = before[1]
+    } else {
+        // Aucun relevé avant aujourd'hui (app installée dans la journée) : on part du premier relevé connu.
+        atDayStart = points.first?[1] ?? l.pct
+    }
+    let days = max(1, (reset.timeIntervalSince(dayStart) / 86400).rounded(.up))
+    return (max(0, 100 - atDayStart) / days, max(0, l.pct - atDayStart))
+}
+
 /// Courbe de la semaine : la conso relevée depuis la remise à zéro, et en pointillés un rythme régulier qui finit à 100 %.
 struct WeekChart: View {
     var points: [(t: Date, pct: Double)]
@@ -160,6 +180,7 @@ struct LimitView: View {
     var theme: Theme
     var alertAt: Int
     var chart: [(t: Date, pct: Double)]?
+    var budget: (allowed: Double, used: Double)?
 
     var body: some View {
         let p = pace(limit, now: now)
@@ -186,6 +207,15 @@ struct LimitView: View {
                 UsageBar(pct: limit.pct, elapsed: p.elapsed, color: color, height: large ? 30 : 22, theme: theme)
                 if let points = chart, let reset = limit.reset {
                     WeekChart(points: points, end: reset, color: color, theme: theme)
+                }
+                if let b = budget {
+                    let left = b.allowed - b.used
+                    Text(left >= 0
+                         ? tr("Aujourd'hui : encore ", "Today: ") + percent(left) + tr(" sur ", " left of ") + percent(b.allowed)
+                         : tr("Aujourd'hui : ", "Today: ") + percent(-left) + tr(" au-delà du budget de ", " over the budget of ") + percent(b.allowed))
+                        .font(.system(size: 12, weight: .medium)).foregroundColor(left >= 0 ? theme.ink : theme.alert)
+                        .help(tr("Ce que tu peux utiliser aujourd'hui pour finir la semaine juste à 100 %.",
+                                 "What you can use today to end the week right at 100%."))
                 }
                 if let note = p.text {
                     Text(note).font(.system(size: 12)).foregroundColor(theme.soft)
@@ -277,6 +307,7 @@ struct CardView: View {
     @AppStorage("accent") private var accent = "bleu"
     @AppStorage("compact") private var compact = false
     @AppStorage("showChart") private var showChart = true
+    @AppStorage("showBudget") private var showBudget = true
     @AppStorage("alertLow") private var alertLow = 80
     @AppStorage("widgetSession") private var showSession = true
     @AppStorage("widgetWeek") private var showWeek = true
@@ -293,7 +324,8 @@ struct CardView: View {
         VStack(alignment: .leading, spacing: compact ? 9 : 14) {
             ForEach(limits, id: \.id) { l in
                 LimitView(limit: l, now: model.now, large: l.id == limits.first?.id, compact: compact, theme: theme, alertAt: alertLow,
-                          chart: showChart && !compact && l.kind == "week" ? chartPoints(model.history, limit: l, now: model.now) : nil)
+                          chart: showChart && !compact && l.kind == "week" ? chartPoints(model.history, limit: l, now: model.now) : nil,
+                          budget: showBudget && !compact ? dailyBudget(l, history: model.history, now: model.now) : nil)
             }
             if let message = model.message {
                 Text(message).font(.system(size: 13)).foregroundColor(theme.ink)

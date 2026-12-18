@@ -3,6 +3,24 @@
 Les numéros suivent [SemVer](https://semver.org/lang/fr/). Chaque version est décrite en français, puis en anglais.
 Version numbers follow [SemVer](https://semver.org/). Each version is described in French, then in English.
 
+## 1.8.0
+
+- **Budget du jour** dans le widget : ce que tu peux encore utiliser aujourd'hui pour finir la semaine juste à 100 %.
+- **Icône colorée** en option : les jauges de la barre des menus passent en orange puis en rouge aux seuils d'alerte.
+- **Plusieurs comptes** : un par dossier de configuration de Claude Code (`CLAUDE_CONFIG_DIR`). Les dossiers `~/.claude-…` sont trouvés seuls, on change de compte depuis le menu, et chaque compte garde ses relevés.
+- `jauge-conso --json` donne les chiffres en JSON, pour Raycast, SketchyBar ou un script.
+- Liens `jauge-conso://refresh`, `show`, `hide`, `toggle` et `settings`, utilisables dans l'app Raccourcis.
+- Export CSV des semaines passées et des relevés, depuis les Réglages.
+
+*English*
+
+- **Today's budget** in the widget: what you can still use today to end the week right at 100%.
+- Optional **colored icon**: menu bar gauges turn orange then red at the alert thresholds.
+- **Several accounts**: one per Claude Code configuration folder (`CLAUDE_CONFIG_DIR`). `~/.claude-…` folders are found automatically, you switch accounts from the menu, and each account keeps its own readings.
+- `jauge-conso --json` prints the numbers as JSON, for Raycast, SketchyBar or a script.
+- `jauge-conso://refresh`, `show`, `hide`, `toggle` and `settings` links, usable in the Shortcuts app.
+- CSV export of past weeks and readings, from Settings.
+
 ## 1.7.2
 
 - Les menus et boutons fournis par macOS (copier, coller, choix de couleur…) suivent la langue du Mac, comme le reste de l'app : français, sinon anglais. Ils restaient en français.

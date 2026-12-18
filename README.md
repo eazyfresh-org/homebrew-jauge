@@ -28,7 +28,24 @@ Menu de la jauge, puis « Réglages… » (Cmd + ,) :
 - **Raccourci ⌥⌘J** pour afficher ou masquer le widget de n'importe où.
 - **Widget sous l'icône** : un clic sur l'icône l'ouvre juste en dessous, le menu passe au clic droit.
 - **Alerte de remise à zéro** et **pas d'alerte la nuit**.
-- **Semaines passées** : la conso finale de chaque semaine et la moyenne.
+- **Semaines passées** : la conso finale de chaque semaine et la moyenne, exportables en CSV.
+- **Budget du jour** : ce que tu peux encore utiliser aujourd'hui pour finir la semaine juste à 100 %.
+- **Icône colorée** : les jauges passent en orange puis en rouge aux seuils d'alerte.
+
+## Plusieurs comptes
+
+Claude Code garde un compte par dossier de configuration (variable `CLAUDE_CONFIG_DIR`). Pour ajouter un compte de travail, par exemple :
+
+```bash
+CLAUDE_CONFIG_DIR=~/.claude-travail claude   # puis /login
+```
+
+La jauge trouve seule les dossiers `~/.claude-…`. Change de compte depuis le menu (« Changer de compte ») ou dans les Réglages, qui permettent aussi d'ajouter un autre dossier. Relevés et semaines sont gardés à part pour chaque compte.
+
+## Brancher sur d'autres outils
+
+- `jauge-conso --json` donne les chiffres en JSON : pourcentage, remise à zéro, projection. Pratique pour Raycast, SketchyBar ou un script.
+- Les liens `jauge-conso://refresh`, `show`, `hide`, `toggle` et `settings` actualisent la jauge ou affichent le widget. Dans l'app Raccourcis, utilise l'action « Ouvrir les URL ».
 
 ## Installer
 

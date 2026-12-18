@@ -28,7 +28,24 @@ Open the gauge menu, then "Settings…" (Cmd + ,):
 - **⌥⌘J shortcut** to show or hide the widget from anywhere.
 - **Widget under the icon**: clicking the icon opens it right below, and the menu moves to right-click.
 - **Reset alert** and **no alerts at night**.
-- **Past weeks**: the final usage of each week and the average.
+- **Past weeks**: the final usage of each week and the average, exportable as CSV.
+- **Today's budget**: what you can still use today to end the week right at 100%.
+- **Colored icon**: gauges turn orange then red at the alert thresholds.
+
+## Several accounts
+
+Claude Code keeps one account per configuration folder (the `CLAUDE_CONFIG_DIR` variable). To add a work account, for example:
+
+```bash
+CLAUDE_CONFIG_DIR=~/.claude-work claude   # then /login
+```
+
+The gauge finds `~/.claude-…` folders by itself. Switch accounts from the menu ("Switch account") or in Settings, where you can also add another folder. Readings and weeks are kept separately for each account.
+
+## Connect other tools
+
+- `jauge-conso --json` prints the numbers as JSON: percentage, reset time, projection. Handy for Raycast, SketchyBar or a script.
+- The links `jauge-conso://refresh`, `show`, `hide`, `toggle` and `settings` refresh the gauge or show the widget. In the Shortcuts app, use the "Open URLs" action.
 
 ## Install
 
