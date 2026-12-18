@@ -1,15 +1,18 @@
 # Contribuer
 
+[English](CONTRIBUTING.en.md)
+
 1. Crée une branche : `git switch -c ma-modif`
 2. Modifie le code : `JaugeConso.swift` (lecture, menu, alertes), `Widget.swift` (widget), `Reglages.swift` (fenêtre Réglages, raccourci), `BarreDesMenus.swift` (icône) et `Demarrage.swift` (tests, options de la commande).
 3. Vérifie que ça compile : `scripts/build.sh`
 4. Essaie-la : `open "build/Jauge Conso.app"` (quitte d'abord la version installée depuis son menu)
-5. Décris ton changement dans `CHANGELOG.md`, sous la prochaine version.
+5. Décris ton changement dans `CHANGELOG.md`, sous la prochaine version, en français puis en anglais.
 6. Pousse ta branche et ouvre une PR : `git push -u origin ma-modif`
 
 **À savoir**
 
 - Chaque texte affiché existe en deux langues : `tr("français", "English")`.
+- Homebrew compile avec les Command Line Tools, sans Xcode : pas de macro SwiftUI (`@State`, `@Observable`, `#Preview`). La CI le vérifie.
 - Modifie la formule Homebrew dans `packaging/jauge-conso.rb`, jamais dans `Formula/` : ce fichier est généré à la publication.
 - **Ajouter une section en tête de `CHANGELOG.md` (`## 1.4.0`) publie cette version dès la fusion.** Sans nouvelle section, rien n'est publié.
 - Ne change pas le numéro de version ailleurs : la publication s'en charge.

@@ -423,7 +423,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         model.history = store.array(forKey: "history") as? [[Double]] ?? []
 
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        status.button?.image = NSImage(systemSymbolName: "gauge", accessibilityDescription: "Jauge de conso")
+        status.button?.image = NSImage(systemSymbolName: "gauge", accessibilityDescription: tr("Jauge de conso", "Usage gauge"))
         status.button?.target = self
         status.button?.action = #selector(statusClicked)
         status.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -609,7 +609,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let style = store.string(forKey: "iconStyle")
         status.button?.title = ""
         if items.isEmpty {
-            status.button?.image = NSImage(systemSymbolName: "gauge", accessibilityDescription: "Jauge de conso")
+            status.button?.image = NSImage(systemSymbolName: "gauge", accessibilityDescription: tr("Jauge de conso", "Usage gauge"))
         } else if style == "texte" {
             status.button?.image = nil
             status.button?.font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.menuBarFont(ofSize: 0).pointSize, weight: .regular)
