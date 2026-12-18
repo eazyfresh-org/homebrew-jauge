@@ -1,6 +1,7 @@
 import AppKit
 import Carbon
 import SwiftUI
+import UniformTypeIdentifiers
 
 // MARK: - Réglages
 
@@ -38,10 +39,12 @@ struct SettingsView: View {
     @AppStorage("quiet") private var quiet = false
     @AppStorage("quietFrom") private var quietFrom = 22
     @AppStorage("quietTo") private var quietTo = 8
+    @AppStorage("showBudget") private var showBudget = true
+    @AppStorage("colorIcon") private var colorIcon = false
     /// Lu à chaque affichage. Pas de propriété State : avec les Command Line Tools utilisés par Homebrew,
     /// les macros de SwiftUI n'ont pas leur plugin et la compilation échoue.
     private var weeks: [[Double]] {
-        (UserDefaults.standard.array(forKey: "weeks") as? [[Double]] ?? []).filter { $0.count == 2 }
+        (UserDefaults.standard.array(forKey: scopedKey("weeks")) as? [[Double]] ?? []).filter { $0.count == 2 }
     }
 
     private var hours: some View {
@@ -50,6 +53,7 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            AccountsSection()
             Section(tr("Widget", "Widget")) {
                 Picker(tr("Apparence", "Appearance"), selection: $look) {
                     Text(liquidGlass ? "Liquid Glass" : tr("Verre dépoli", "Frosted glass")).tag("verre")
@@ -60,6 +64,7 @@ struct SettingsView: View {
                 }
                 Toggle(tr("Affichage compact", "Compact layout"), isOn: $compact)
                 Toggle(tr("Courbe de la semaine", "This week's curve"), isOn: $showChart).disabled(compact)
+                Toggle(tr("Budget du jour", "Today's budget"), isOn: $showBudget).disabled(compact)
                 Slider(value: $opacity, in: 0.3...1) { Text(tr("Opacité", "Opacity")) }
                 Toggle(tr("Toujours au premier plan", "Always on top"), isOn: $floating)
             }
@@ -76,6 +81,7 @@ struct SettingsView: View {
                 }
                 Toggle(tr("Session de 5 h", "5-hour session"), isOn: $menuSession)
                 Toggle(tr("Semaine", "Week"), isOn: $menuWeek)
+                Toggle(tr("Jauges en orange puis en rouge aux seuils d'alerte", "Gauges turn orange then red at the alert thresholds"), isOn: $colorIcon)
                 Toggle(tr("Un clic sur l'icône ouvre le widget juste en dessous", "Clicking the icon opens the widget right below"), isOn: $popover)
             } header: {
                 Text(tr("Barre des menus", "Menu bar"))
@@ -126,6 +132,12 @@ struct SettingsView: View {
                     }
                     LabeledContent(tr("Moyenne", "Average"), value: percent(weeks.map { $0[1] }.reduce(0, +) / Double(weeks.count)))
                 }
+                HStack {
+                    Text(tr("Exporter en CSV", "Export as CSV"))
+                    Spacer()
+                    Button(tr("Semaines", "Weeks")) { exportWeeks() }.disabled(weeks.isEmpty)
+                    Button(tr("Relevés (8 jours)", "Readings (8 days)")) { exportReadings() }
+                }
             }
         }
         .formStyle(.grouped)
@@ -133,6 +145,33 @@ struct SettingsView: View {
         .frame(width: 440)
         .frame(minHeight: 280, idealHeight: 660)
     }
+}
+
+/// Enregistre un CSV là où l'utilisateur le choisit.
+@MainActor
+func saveCSV(_ name: String, header: String, rows: [[Double]], dateFormat: String) {
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "en_US_POSIX")
+    f.dateFormat = dateFormat
+    let lines = rows.filter { $0.count == 2 }.map { f.string(from: Date(timeIntervalSince1970: $0[0])) + "," + String(format: "%.1f", $0[1]) }
+    let panel = NSSavePanel()
+    panel.nameFieldStringValue = name
+    panel.allowedContentTypes = [.commaSeparatedText]
+    NSApp.activate(ignoringOtherApps: true)
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    try? ([header] + lines).joined(separator: "\n").appending("\n").write(to: url, atomically: true, encoding: .utf8)
+}
+
+@MainActor
+func exportWeeks() {
+    saveCSV(tr("semaines-claude.csv", "claude-weeks.csv"), header: tr("debut_semaine,pourcentage", "week_start,percent"),
+            rows: UserDefaults.standard.array(forKey: scopedKey("weeks")) as? [[Double]] ?? [], dateFormat: "yyyy-MM-dd")
+}
+
+@MainActor
+func exportReadings() {
+    saveCSV(tr("releves-claude.csv", "claude-readings.csv"), header: tr("date,pourcentage_semaine", "date,week_percent"),
+            rows: UserDefaults.standard.array(forKey: scopedKey("history")) as? [[Double]] ?? [], dateFormat: "yyyy-MM-dd HH:mm")
 }
 
 /// Ligne d'une semaine terminée : sa date de début et sa conso finale, avec une petite barre.

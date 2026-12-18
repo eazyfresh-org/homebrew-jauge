@@ -227,7 +227,10 @@ func run(_ command: String, timeout seconds: Double) throws -> String {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/bin/sh")
     process.arguments = ["-c", command]
-    if let path = claudePath { process.environment = ProcessInfo.processInfo.environment.merging(["JAUGE_CLAUDE": path]) { $1 } }
+    var env = ProcessInfo.processInfo.environment
+    if let path = claudePath { env["JAUGE_CLAUDE"] = path }
+    if !claudeConfigDir.isEmpty { env["CLAUDE_CONFIG_DIR"] = claudeConfigDir }
+    process.environment = env
     let pipe = Pipe()
     process.standardOutput = pipe
     process.standardError = pipe
@@ -406,6 +409,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var asleep = false
     private var accountChecked: Date?
     private var updateTimer: Timer?
+    private var trackedDir = ""
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         store.register(defaults: ["floating": true, "alerts": true, "visible": true,
@@ -414,13 +418,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                   "widgetSession": true, "widgetWeek": true, "widgetModel": true,
                                   "menuSession": true, "menuWeek": true, "alertLow": 80, "alertHigh": 95,
                                   "refreshMinutes": 5, "hotkey": true, "resetAlerts": true, "popover": false,
-                                  "quiet": false, "quietFrom": 22, "quietTo": 8])
-        if let data = store.data(forKey: "limits"), let saved = try? JSONDecoder().decode([Limit].self, from: data) {
-            model.limits = saved
-            model.updated = store.object(forKey: "updated") as? Date
-            model.message = nil
-        }
-        model.history = store.array(forKey: "history") as? [[Double]] ?? []
+                                  "quiet": false, "quietFrom": 22, "quietTo": 8, "showBudget": true, "colorIcon": false])
+        loadAccount()
 
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         status.button?.image = NSImage(systemSymbolName: "gauge", accessibilityDescription: tr("Jauge de conso", "Usage gauge"))
@@ -485,6 +484,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func applySettings() {
+        if claudeConfigDir != trackedDir {
+            loadAccount()
+            refresh()
+        }
         if refreshMinutes != timerMinutes {
             timerMinutes = refreshMinutes
             timer?.invalidate()
@@ -524,7 +527,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard !model.busy else { return }
         model.busy = true
         // Le compte change rarement : une lecture par heure suffit.
-        let readAccount = store.string(forKey: "account") == nil || accountChecked.map { -$0.timeIntervalSinceNow > 3600 } ?? true
+        let readAccount = store.string(forKey: scopedKey("account")) == nil || accountChecked.map { -$0.timeIntervalSinceNow > 3600 } ?? true
         if readAccount { accountChecked = Date() }
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let reading = fetchUsage()
@@ -543,15 +546,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func apply(_ reading: Reading, account: String?, readAccount: Bool) {
         model.busy = false
-        if readAccount { store.set(account, forKey: "account") }
+        if readAccount { store.set(account, forKey: scopedKey("account")) }
         switch reading {
         case .ok(let limits):
             archive(limits)
             model.limits = limits
             model.updated = Date()
             model.message = nil
-            store.set(try? JSONEncoder().encode(limits), forKey: "limits")
-            store.set(model.updated, forKey: "updated")
+            store.set(try? JSONEncoder().encode(limits), forKey: scopedKey("limits"))
+            store.set(model.updated, forKey: scopedKey("updated"))
             record(limits)
             alert(limits)
         case .fail(let text):
@@ -568,7 +571,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let last = history.last, last[1] == week.pct, now - last[0] < 900 { return }
         history.append([now, week.pct])
         model.history = history
-        store.set(history, forKey: "history")
+        store.set(history, forKey: scopedKey("history"))
     }
 
     private var quietNow: Bool {
@@ -607,15 +610,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             items.append((label: tr("7j", "7d"), pct: w))
         }
         let style = store.string(forKey: "iconStyle")
+        let low = store.integer(forKey: "alertLow"), high = store.integer(forKey: "alertHigh")
+        let colors = items.map { store.bool(forKey: "colorIcon") ? alertColor($0.pct, low: low, high: high) : nil }
         status.button?.title = ""
         if items.isEmpty {
             status.button?.image = NSImage(systemSymbolName: "gauge", accessibilityDescription: tr("Jauge de conso", "Usage gauge"))
         } else if style == "texte" {
             status.button?.image = nil
-            status.button?.font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.menuBarFont(ofSize: 0).pointSize, weight: .regular)
-            status.button?.title = items.map { $0.label + " " + percent($0.pct) }.joined(separator: "  ")
+            let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.menuBarFont(ofSize: 0).pointSize, weight: .regular)
+            let title = NSMutableAttributedString()
+            for (i, item) in items.enumerated() {
+                var attributes: [NSAttributedString.Key: Any] = [.font: font]
+                if let color = colors[i] { attributes[.foregroundColor] = color }
+                title.append(NSAttributedString(string: (i > 0 ? "  " : "") + item.label + " " + percent(item.pct), attributes: attributes))
+            }
+            status.button?.attributedTitle = title
         } else {
-            status.button?.image = style == "anneaux" ? menuBarRings(items) : menuBarImage(items)
+            let rings = style == "anneaux"
+            let image = rings ? menuBarRings(items) : menuBarImage(items)
+            status.button?.image = colors.contains { $0 != nil } ? coloredIcon(image, slot: rings ? ringSlot : gaugeSlot, colors: colors) : image
         }
         var summary = items.map { $0.label + tr(" : ", ": ") + percent($0.pct) }.joined(separator: ", ")
         let stale = isStale(model.updated, now: model.now)
@@ -640,8 +653,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if let on = on { item.state = on ? .on : .off }
             menu.addItem(item)
         }
-        let account = store.string(forKey: "account")
+        let account = store.string(forKey: scopedKey("account"))
         if let account = account { add(tr("Compte : ", "Account: ") + account, nil) }
+        let dirs = knownConfigDirs()
+        if dirs.count > 1 {
+            let accounts = NSMenu()
+            for dir in dirs {
+                let item = NSMenuItem(title: accountName(dir), action: #selector(setAccount(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = dir
+                item.state = dir == claudeConfigDir ? .on : .off
+                accounts.addItem(item)
+            }
+            let item = NSMenuItem(title: tr("Changer de compte", "Switch account"), action: nil, keyEquivalent: "")
+            item.submenu = accounts
+            menu.addItem(item)
+        }
         for l in limits {
             add(describe(l), nil)
         }
@@ -715,6 +742,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 // MARK: - Veille, popover, remises à zéro, semaines passées
 
 extension AppDelegate {
+    /// Charge les derniers relevés du compte suivi : au démarrage, puis à chaque changement de compte.
+    fileprivate func loadAccount() {
+        trackedDir = claudeConfigDir
+        accountChecked = nil
+        model.limits = []
+        model.updated = nil
+        model.message = tr("Lecture de ta consommation…", "Reading your usage…")
+        if let data = store.data(forKey: scopedKey("limits")), let saved = try? JSONDecoder().decode([Limit].self, from: data) {
+            model.limits = saved
+            model.updated = store.object(forKey: scopedKey("updated")) as? Date
+            model.message = nil
+        }
+        model.history = store.array(forKey: scopedKey("history")) as? [[Double]] ?? []
+    }
+
+    @objc fileprivate func setAccount(_ sender: NSMenuItem) {
+        store.set(sender.representedObject as? String ?? "", forKey: "claudeDir")
+    }
+
+    /// Liens jauge-conso://refresh, show, hide, toggle et settings, pour l'app Raccourcis ou un script.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls where url.scheme == "jauge-conso" {
+            switch url.host ?? "" {
+            case "refresh": refresh()
+            case "show": if !panel.isVisible { toggleWidget() }
+            case "hide": if panel.isVisible { toggleWidget() }
+            case "toggle": toggleWidget()
+            case "settings": openSettings()
+            default: break
+            }
+        }
+    }
+
     /// Lecture programmée : rien pendant que l'écran est verrouillé ou éteint, personne ne regarde.
     @objc fileprivate func tick() {
         if !asleep { refresh() }
@@ -791,10 +851,10 @@ extension AppDelegate {
     fileprivate func archive(_ limits: [Limit]) {
         guard let week = finishedWeek(old: model.limits.first { $0.kind == "week" }, new: limits.first { $0.kind == "week" },
                                       history: model.history, now: Date()) else { return }
-        var weeks = store.array(forKey: "weeks") as? [[Double]] ?? []
+        var weeks = store.array(forKey: scopedKey("weeks")) as? [[Double]] ?? []
         if let last = weeks.last, last.count == 2, abs(last[0] - week[0]) < 86400 { return }
         weeks.append(week)
-        store.set(Array(weeks.suffix(26)), forKey: "weeks")
+        store.set(Array(weeks.suffix(26)), forKey: scopedKey("weeks"))
     }
 }
 

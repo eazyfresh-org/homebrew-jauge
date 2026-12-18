@@ -3,7 +3,7 @@
 [Français](CONTRIBUTING.md)
 
 1. Create a branch: `git switch -c my-change`
-2. Change the code: `JaugeConso.swift` (reading, menu, alerts), `Widget.swift` (widget), `Reglages.swift` (Settings window, shortcut), `BarreDesMenus.swift` (icon) and `Demarrage.swift` (tests, command options).
+2. Change the code: `JaugeConso.swift` (reading, menu, alerts), `Widget.swift` (widget), `Reglages.swift` (Settings window, shortcut), `BarreDesMenus.swift` (icon), `Comptes.swift` (several accounts) and `Demarrage.swift` (tests, command options, `--json`).
 3. Check that it builds: `scripts/build.sh`
 4. Try it: `open "build/Jauge Conso.app"` (quit the installed version from its menu first)
 5. Describe your change in `CHANGELOG.md`, under the next version, in French then in English.

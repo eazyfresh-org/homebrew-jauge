@@ -62,10 +62,49 @@ func selfTest() -> Bool {
         print("Échec du test : heures calmes ou semaines passées")
         return false
     }
+    var utc = Calendar(identifier: .gregorian)
+    utc.timeZone = TimeZone(identifier: "UTC")!
+    // Semaine à 52 %, dont 40 % avant aujourd'hui, remise dans 3 j 7 h : 4 jours pour 60 %, soit 15 % par jour, 12 déjà utilisés.
+    let dayStart = utc.startOfDay(for: now).timeIntervalSince1970
+    let budgetWeek = Limit(id: "Current week (all models)", name: "Semaine", pct: 52,
+                           reset: iso.date(from: "2026-12-20T06:59:00Z"), span: week)
+    let budget = dailyBudget(budgetWeek, history: [[dayStart - 3600, 40], [dayStart + 3600, 45]], now: now, calendar: utc)
+    let json = usageJSON(.ok([budgetWeek]), now: now)
+    let extras = budget.map { $0.allowed == 15 && $0.used == 12 } == true
+        && alertColor(85, low: 80, high: 95) == .systemOrange && alertColor(50, low: 80, high: 95) == nil
+        && json.contains("\"kind\" : \"week\"") && json.contains("\"resets_at\" : \"2026-12-20T06:59:00Z\"")
+        && scopedKey("limits", dir: "") == "limits" && scopedKey("limits", dir: "/x") == "limits@/x"
+    if !extras {
+        print("Échec du test : budget du jour, couleurs, JSON ou comptes")
+        return false
+    }
     let versions = isNewer("1.10.0", than: "1.9") && isNewer("1.1.0", than: "1.0") && !isNewer("1.1", than: "1.1.0")
         && !isNewer("1.0.9", than: "1.1.0") && cleanVersion("v1.2.0") == "1.2.0" && cleanVersion("v1.2; rm") == nil
     if !versions { print("Échec du test : comparaison de versions") }
     return versions
+}
+
+/// Les chiffres pour un script, Raycast ou SketchyBar : `jauge-conso --json`.
+func usageJSON(_ reading: Reading, now: Date) -> String {
+    let iso = ISO8601DateFormatter()
+    var out: [String: Any] = ["version": appVersion, "read_at": iso.string(from: now)]
+    if !claudeConfigDir.isEmpty { out["config_dir"] = claudeConfigDir }
+    switch reading {
+    case .fail(let text):
+        out["error"] = text
+    case .ok(let limits):
+        out["limits"] = limits.map { l -> [String: Any] in
+            var entry: [String: Any] = ["id": l.id, "name": l.name, "kind": l.kind, "percent": l.pct]
+            if let reset = l.reset { entry["resets_at"] = iso.string(from: reset) }
+            if l.span > 0 { entry["window_hours"] = l.span / 3600 }
+            let p = pace(l, now: now)
+            if let e = p.elapsed, e >= 0.1, l.pct > 0 { entry["projected_percent"] = (l.pct / e * 10).rounded() / 10 }
+            if let hit = p.hit { entry["limit_at"] = iso.string(from: hit) }
+            return entry
+        }
+    }
+    let data = (try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys])) ?? Data("{}".utf8)
+    return String(decoding: data, as: UTF8.self)
 }
 
 /// Image du README : la vraie interface, avec des valeurs d'exemple.
@@ -110,6 +149,12 @@ enum Main {
         if args.contains("--version") { print(appVersion); exit(0) }
         if args.contains("--selftest") { exit(selfTest() ? 0 : 1) }
         if args.contains("--unregister") { try? SMAppService.mainApp.unregister(); exit(0) }
+        if args.contains("--json") {
+            let reading = fetchUsage()
+            print(usageJSON(reading, now: Date()))
+            if case .fail = reading { exit(1) }
+            exit(0)
+        }
         if args.contains("--print") {
             switch fetchUsage() {
             case .ok(let limits):
