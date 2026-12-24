@@ -78,6 +78,17 @@ func selfTest() -> Bool {
         print("Échec du test : budget du jour, couleurs, JSON ou comptes")
         return false
     }
+    let screen = NSRect(x: 0, y: 0, width: 1440, height: 875)
+    let near = snapped(NSRect(x: 1110, y: 640, width: 300, height: 220), in: screen)
+    let far = NSRect(x: 600, y: 300, width: 300, height: 220)
+    let place = near.origin == NSPoint(x: 1128, y: 643) && snapped(far, in: screen) == far
+        && screenArea(for: NSRect(x: 3000, y: 300, width: 300, height: 220), among: [screen]) == nil
+        && screenArea(for: far, among: [screen]) == screen
+        && looksLikeLoginProblem("Invalid API key · Please run /login") && !looksLikeLoginProblem("Current session: 3% used")
+    if !place {
+        print("Échec du test : aimantation du widget ou détection de la connexion")
+        return false
+    }
     let versions = isNewer("1.10.0", than: "1.9") && isNewer("1.1.0", than: "1.0") && !isNewer("1.1", than: "1.1.0")
         && !isNewer("1.0.9", than: "1.1.0") && cleanVersion("v1.2.0") == "1.2.0" && cleanVersion("v1.2; rm") == nil
     if !versions { print("Échec du test : comparaison de versions") }
@@ -90,7 +101,7 @@ func usageJSON(_ reading: Reading, now: Date) -> String {
     var out: [String: Any] = ["version": appVersion, "read_at": iso.string(from: now)]
     if !claudeConfigDir.isEmpty { out["config_dir"] = claudeConfigDir }
     switch reading {
-    case .fail(let text):
+    case .fail(let text, _):
         out["error"] = text
     case .ok(let limits):
         out["limits"] = limits.map { l -> [String: Any] in
@@ -160,7 +171,7 @@ enum Main {
             case .ok(let limits):
                 for l in limits { print("  " + describe(l)) }
                 exit(0)
-            case .fail(let text):
+            case .fail(let text, _):
                 print("  " + text)
                 exit(1)
             }

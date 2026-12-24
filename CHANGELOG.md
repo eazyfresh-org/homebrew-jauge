@@ -3,6 +3,22 @@
 Les numéros suivent [SemVer](https://semver.org/lang/fr/). Chaque version est décrite en français, puis en anglais.
 Version numbers follow [SemVer](https://semver.org/). Each version is described in French, then in English.
 
+## 1.9.0
+
+- **Premier lancement guidé** : une fenêtre vérifie que Claude Code est installé, qu'il est connecté à ton abonnement et que les notifications sont autorisées, avec un bouton pour régler chaque point. Elle reste accessible depuis les Réglages (« Vérifier l'installation… ») et depuis le menu quand la lecture échoue.
+- **Les erreurs viennent avec leur solution** : le widget propose « Se connecter » (le Terminal s'ouvre sur `claude auth login`, puis la jauge s'actualise seule) ou « Installer Claude Code ».
+- **Un clic sur une alerte** affiche le widget (ou le popover) ; un clic sur la notification de mise à jour ouvre la fenêtre de mise à jour.
+- **Le widget n'est plus jamais perdu** : il revient sur l'écran principal quand on débranche un écran, et s'aimante aux bords et aux coins quand on le lâche près d'eux.
+- **Réglages en onglets** : Général, Widget, Barre des menus, Alertes, Comptes et Historique, comme les apps de macOS. La fenêtre tient sur tous les écrans.
+
+*English*
+
+- **Guided first launch**: a window checks that Claude Code is installed, signed in to your subscription and that notifications are allowed, with a button to fix each point. It stays available from Settings ("Check setup…") and from the menu when reading fails.
+- **Errors come with their fix**: the widget offers "Sign in" (Terminal opens on `claude auth login`, then the gauge refreshes by itself) or "Install Claude Code".
+- **Clicking an alert** shows the widget (or the popover); clicking the update notification opens the update window.
+- **The widget is never lost**: it comes back to the main screen when a display is unplugged, and snaps to edges and corners when dropped near them.
+- **Tabbed Settings**: General, Widget, Menu bar, Alerts, Accounts and History, like macOS apps. The window fits every screen.
+
 ## 1.8.0
 
 - **Budget du jour** dans le widget : ce que tu peux encore utiliser aujourd'hui pour finir la semaine juste à 100 %.
