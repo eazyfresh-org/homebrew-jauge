@@ -19,7 +19,9 @@ Outil non officiel, sans lien avec Anthropic.
 
 ## Personnaliser
 
-Menu de la jauge, puis « Réglages… » (Cmd + ,) :
+Au premier lancement, une fenêtre vérifie que tout est prêt et propose la solution de chaque problème.
+
+Menu de la jauge, puis « Réglages… » (Cmd + ,), rangés en onglets :
 
 - **Apparence du widget** : Liquid Glass sur macOS 26, verre dépoli sur les versions d'avant (les deux suivent le mode clair ou sombre), ou le bleu nuit d'origine.
 - **Couleur des barres**, **affichage compact**, **courbe de la semaine** et **opacité**.
@@ -72,7 +74,7 @@ La dernière commande est nécessaire : elle remplace l'app en cours par la nouv
 
 **Le widget a disparu.** Clique sur les barres `5h` / `7j` dans la barre des menus, puis sur « Afficher le widget ». Si tu ne vois pas les barres, l'encoche les cache peut-être : ouvre « Jauge Conso » avec Spotlight (Cmd + Espace).
 
-**« Claude Code est introuvable » ou « ne renvoie pas de limites ».** Lance `claude` dans un terminal, connecte-toi avec `/login`, puis vérifie que `/usage` affiche des barres. Une clé API n'a pas de limites d'abonnement à afficher.
+**« Claude Code est introuvable » ou « ne renvoie pas de limites ».** Clique sur le bouton du widget (« Installer Claude Code » ou « Se connecter »), ou sur « Vérifier l'installation… » dans les Réglages. Sinon, lance `claude` dans un terminal, connecte-toi avec `/login`, puis vérifie que `/usage` affiche des barres. Une clé API n'a pas de limites d'abonnement à afficher.
 
 **Les chiffres ne sont pas ceux attendus.** L'app lit le compte connecté à Claude Code, qui peut être différent de celui de l'app Claude. Le menu de la jauge affiche le compte suivi. Pour en changer : `claude auth login`, puis « Actualiser ».
 

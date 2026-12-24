@@ -19,7 +19,9 @@ Unofficial tool, not affiliated with Anthropic.
 
 ## Customize
 
-Open the gauge menu, then "Settings…" (Cmd + ,):
+On first launch, a window checks that everything is ready and offers a fix for each problem.
+
+Open the gauge menu, then "Settings…" (Cmd + ,), organized in tabs:
 
 - **Widget appearance**: Liquid Glass on macOS 26, frosted glass on earlier versions (both follow light or dark mode), or the original night blue.
 - **Bar color**, **compact layout**, **this week's curve** and **opacity**.
@@ -72,7 +74,7 @@ The last command matters: it replaces the running app with the new one. You can 
 
 **The widget is gone.** Click the `5h` / `7d` bars in the menu bar, then "Show widget". If you can't see the bars, the notch may be hiding them: open "Jauge Conso" with Spotlight (Cmd + Space).
 
-**"Claude Code isn't on this Mac" or "returned no limits".** Run `claude` in a terminal, sign in with `/login`, and check that `/usage` shows bars. An API key has no plan limits to show.
+**"Claude Code isn't on this Mac" or "returned no limits".** Click the widget's button ("Install Claude Code" or "Sign in"), or "Check setup…" in Settings. Otherwise, run `claude` in a terminal, sign in with `/login`, and check that `/usage` shows bars. An API key has no plan limits to show.
 
 **The numbers look wrong.** The app reads the account Claude Code is signed in to, which can differ from the one in the Claude app. The gauge menu shows which account it follows. To change it, run `claude auth login`, then choose "Refresh".
 

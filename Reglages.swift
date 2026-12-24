@@ -13,48 +13,86 @@ var liquidGlass: Bool {
     return false
 }
 
-/// Fenêtre Réglages (⌘,). Chaque choix s'applique tout de suite.
-struct SettingsView: View {
+/// Hauteur d'un onglet : la sienne, ou moins sur un petit écran (le formulaire défile alors).
+func tabHeight(_ wanted: CGFloat) -> CGFloat {
+    min(wanted, (NSScreen.main?.visibleFrame.height ?? 800) - 120)
+}
+
+/// Présentation commune des onglets des Réglages.
+struct SettingsTab<Content: View>: View {
+    var height: CGFloat
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        Form { content }
+            .formStyle(.grouped)
+            .frame(width: 460, height: tabHeight(height))
+    }
+}
+
+/// Onglets de la fenêtre Réglages (⌘,), dans une barre d'outils comme les apps d'Apple. Chaque choix s'applique tout de suite.
+@MainActor
+func settingsTabs(checkSetup: @escaping () -> Void) -> NSTabViewController {
+    let tabs = NSTabViewController()
+    tabs.tabStyle = .toolbar
+    func add<V: View>(_ title: String, _ symbol: String, _ view: V) {
+        let hosting = NSHostingController(rootView: view)
+        hosting.sizingOptions = [.preferredContentSize]
+        let item = NSTabViewItem(viewController: hosting)
+        item.label = title
+        item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
+        tabs.addTabViewItem(item)
+    }
+    add(tr("Général", "General"), "gearshape", GeneralTab(checkSetup: checkSetup))
+    add(tr("Widget", "Widget"), "rectangle.on.rectangle", WidgetTab())
+    add(tr("Barre des menus", "Menu bar"), "menubar.rectangle", MenuBarTab())
+    add(tr("Alertes", "Alerts"), "bell.badge", AlertsTab())
+    add(tr("Comptes", "Accounts"), "person.2", AccountsTab())
+    add(tr("Historique", "History"), "chart.bar.xaxis", HistoryTab())
+    return tabs
+}
+
+struct GeneralTab: View {
+    var checkSetup: () -> Void
     @AppStorage("login") private var login = true
+    @AppStorage("refreshMinutes") private var minutes = 5
+    @AppStorage("hotkey") private var hotkey = true
+    @AppStorage("checkUpdates") private var checkUpdates = true
+
+    var body: some View {
+        SettingsTab(height: 290) {
+            Section {
+                Picker(tr("Actualiser toutes les", "Refresh every"), selection: $minutes) {
+                    ForEach([2, 5, 10, 15, 30], id: \.self) { m in Text("\(m) min").tag(m) }
+                }
+                Toggle(tr("Afficher ou masquer le widget avec ⌥⌘J", "Show or hide the widget with ⌥⌘J"), isOn: $hotkey)
+                Toggle(tr("Ouvrir au démarrage du Mac", "Open at login"), isOn: $login)
+                Toggle(tr("Vérifier les mises à jour chaque jour", "Check for updates daily"), isOn: $checkUpdates)
+            }
+            Section {
+                LabeledContent(tr("Claude Code et notifications", "Claude Code and notifications")) {
+                    Button(tr("Vérifier l'installation…", "Check setup…"), action: checkSetup)
+                }
+            }
+        }
+    }
+}
+
+struct WidgetTab: View {
     @AppStorage("look") private var look = "verre"
     @AppStorage("accent") private var accent = "bleu"
     @AppStorage("compact") private var compact = false
     @AppStorage("showChart") private var showChart = true
+    @AppStorage("showBudget") private var showBudget = true
     @AppStorage("opacity") private var opacity = 1.0
     @AppStorage("floating") private var floating = true
     @AppStorage("widgetSession") private var widgetSession = true
     @AppStorage("widgetWeek") private var widgetWeek = true
     @AppStorage("widgetModel") private var widgetModel = true
-    @AppStorage("iconStyle") private var iconStyle = "jauges"
-    @AppStorage("menuSession") private var menuSession = true
-    @AppStorage("menuWeek") private var menuWeek = true
-    @AppStorage("alerts") private var alerts = true
-    @AppStorage("alertLow") private var alertLow = 80
-    @AppStorage("alertHigh") private var alertHigh = 95
-    @AppStorage("refreshMinutes") private var minutes = 5
-    @AppStorage("hotkey") private var hotkey = true
-    @AppStorage("checkUpdates") private var checkUpdates = true
-    @AppStorage("popover") private var popover = false
-    @AppStorage("resetAlerts") private var resetAlerts = true
-    @AppStorage("quiet") private var quiet = false
-    @AppStorage("quietFrom") private var quietFrom = 22
-    @AppStorage("quietTo") private var quietTo = 8
-    @AppStorage("showBudget") private var showBudget = true
-    @AppStorage("colorIcon") private var colorIcon = false
-    /// Lu à chaque affichage. Pas de propriété State : avec les Command Line Tools utilisés par Homebrew,
-    /// les macros de SwiftUI n'ont pas leur plugin et la compilation échoue.
-    private var weeks: [[Double]] {
-        (UserDefaults.standard.array(forKey: scopedKey("weeks")) as? [[Double]] ?? []).filter { $0.count == 2 }
-    }
-
-    private var hours: some View {
-        ForEach(0..<24, id: \.self) { h in Text(tr("\(h) h", "\(h):00")).tag(h) }
-    }
 
     var body: some View {
-        Form {
-            AccountsSection()
-            Section(tr("Widget", "Widget")) {
+        SettingsTab(height: 560) {
+            Section {
                 Picker(tr("Apparence", "Appearance"), selection: $look) {
                     Text(liquidGlass ? "Liquid Glass" : tr("Verre dépoli", "Frosted glass")).tag("verre")
                     Text(tr("Bleu nuit", "Night blue")).tag("nuit")
@@ -62,17 +100,32 @@ struct SettingsView: View {
                 Picker(tr("Couleur des barres", "Bar color"), selection: $accent) {
                     ForEach(accentChoices(), id: \.key) { choice in Text(choice.name).tag(choice.key) }
                 }
-                Toggle(tr("Affichage compact", "Compact layout"), isOn: $compact)
-                Toggle(tr("Courbe de la semaine", "This week's curve"), isOn: $showChart).disabled(compact)
-                Toggle(tr("Budget du jour", "Today's budget"), isOn: $showBudget).disabled(compact)
                 Slider(value: $opacity, in: 0.3...1) { Text(tr("Opacité", "Opacity")) }
                 Toggle(tr("Toujours au premier plan", "Always on top"), isOn: $floating)
             }
-            Section(tr("Jauges du widget", "Widget gauges")) {
+            Section {
+                Toggle(tr("Affichage compact", "Compact layout"), isOn: $compact)
+                Toggle(tr("Courbe de la semaine", "This week's curve"), isOn: $showChart).disabled(compact)
+                Toggle(tr("Budget du jour", "Today's budget"), isOn: $showBudget).disabled(compact)
+            }
+            Section(tr("Jauges affichées", "Gauges shown")) {
                 Toggle(tr("Session de 5 h", "5-hour session"), isOn: $widgetSession)
                 Toggle(tr("Semaine, tous modèles", "Week, all models"), isOn: $widgetWeek)
                 Toggle(tr("Semaine par modèle (Opus…)", "Week per model (Opus…)"), isOn: $widgetModel)
             }
+        }
+    }
+}
+
+struct MenuBarTab: View {
+    @AppStorage("iconStyle") private var iconStyle = "jauges"
+    @AppStorage("menuSession") private var menuSession = true
+    @AppStorage("menuWeek") private var menuWeek = true
+    @AppStorage("colorIcon") private var colorIcon = false
+    @AppStorage("popover") private var popover = false
+
+    var body: some View {
+        SettingsTab(height: 330) {
             Section {
                 Picker(tr("Style de l'icône", "Icon style"), selection: $iconStyle) {
                     Text(tr("Jauges", "Gauges")).tag("jauges")
@@ -82,13 +135,32 @@ struct SettingsView: View {
                 Toggle(tr("Session de 5 h", "5-hour session"), isOn: $menuSession)
                 Toggle(tr("Semaine", "Week"), isOn: $menuWeek)
                 Toggle(tr("Jauges en orange puis en rouge aux seuils d'alerte", "Gauges turn orange then red at the alert thresholds"), isOn: $colorIcon)
+            }
+            Section {
                 Toggle(tr("Un clic sur l'icône ouvre le widget juste en dessous", "Clicking the icon opens the widget right below"), isOn: $popover)
-            } header: {
-                Text(tr("Barre des menus", "Menu bar"))
             } footer: {
                 Text(tr("Avec cette option, le menu s'ouvre d'un clic droit.", "With this option, right-click to open the menu."))
                     .font(.caption).foregroundColor(.secondary)
             }
+        }
+    }
+}
+
+struct AlertsTab: View {
+    @AppStorage("alerts") private var alerts = true
+    @AppStorage("alertLow") private var alertLow = 80
+    @AppStorage("alertHigh") private var alertHigh = 95
+    @AppStorage("resetAlerts") private var resetAlerts = true
+    @AppStorage("quiet") private var quiet = false
+    @AppStorage("quietFrom") private var quietFrom = 22
+    @AppStorage("quietTo") private var quietTo = 8
+
+    private var hours: some View {
+        ForEach(0..<24, id: \.self) { h in Text(tr("\(h) h", "\(h):00")).tag(h) }
+    }
+
+    var body: some View {
+        SettingsTab(height: 460) {
             Section {
                 Toggle(tr("Alertes avant la limite", "Alerts before the limit"), isOn: $alerts)
                 Stepper(value: $alertLow, in: 50...max(50, alertHigh - 5), step: 5) {
@@ -101,27 +173,41 @@ struct SettingsView: View {
                 .disabled(!alerts)
                 Toggle(tr("Prévenir quand une limite repart de zéro", "Tell me when a limit resets to zero"), isOn: $resetAlerts)
                     .disabled(!alerts)
+            } footer: {
+                Text(tr("La barre passe aussi en rouge à partir de la première alerte.", "The bar also turns red from the first alert."))
+                    .font(.caption).foregroundColor(.secondary)
+            }
+            Section {
                 Toggle(tr("Pas d'alerte la nuit", "No alerts at night"), isOn: $quiet)
                     .disabled(!alerts)
                 if quiet {
                     Picker(tr("De", "From"), selection: $quietFrom) { hours }
                     Picker(tr("À", "To"), selection: $quietTo) { hours }
                 }
-            } header: {
-                Text(tr("Alertes", "Alerts"))
             } footer: {
-                Text(tr("La barre passe aussi en rouge à partir de la première alerte. Une alerte tombée pendant la nuit arrive au réveil.",
-                        "The bar also turns red from the first alert. An alert due during the night arrives in the morning."))
+                Text(tr("Une alerte tombée pendant la nuit arrive au réveil.", "An alert due during the night arrives in the morning."))
                     .font(.caption).foregroundColor(.secondary)
             }
-            Section(tr("Général", "General")) {
-                Picker(tr("Actualiser toutes les", "Refresh every"), selection: $minutes) {
-                    ForEach([2, 5, 10, 15, 30], id: \.self) { m in Text("\(m) min").tag(m) }
-                }
-                Toggle(tr("Afficher ou masquer le widget avec ⌥⌘J", "Show or hide the widget with ⌥⌘J"), isOn: $hotkey)
-                Toggle(tr("Ouvrir au démarrage du Mac", "Open at login"), isOn: $login)
-                Toggle(tr("Vérifier les mises à jour chaque jour", "Check for updates daily"), isOn: $checkUpdates)
-            }
+        }
+    }
+}
+
+struct AccountsTab: View {
+    var body: some View {
+        SettingsTab(height: 260) { AccountsSection() }
+    }
+}
+
+struct HistoryTab: View {
+    @AppStorage("claudeDir") private var claudeDir = ""
+    /// Lu à chaque affichage. Pas de propriété State : avec les Command Line Tools utilisés par Homebrew,
+    /// les macros de SwiftUI n'ont pas leur plugin et la compilation échoue.
+    private var weeks: [[Double]] {
+        (UserDefaults.standard.array(forKey: scopedKey("weeks", dir: claudeDir)) as? [[Double]] ?? []).filter { $0.count == 2 }
+    }
+
+    var body: some View {
+        SettingsTab(height: 420) {
             Section(tr("Semaines passées", "Past weeks")) {
                 if weeks.isEmpty {
                     Text(tr("Ta conso de chaque semaine terminée s'affichera ici.", "Your usage for each finished week will show here."))
@@ -132,18 +218,16 @@ struct SettingsView: View {
                     }
                     LabeledContent(tr("Moyenne", "Average"), value: percent(weeks.map { $0[1] }.reduce(0, +) / Double(weeks.count)))
                 }
-                HStack {
-                    Text(tr("Exporter en CSV", "Export as CSV"))
-                    Spacer()
-                    Button(tr("Semaines", "Weeks")) { exportWeeks() }.disabled(weeks.isEmpty)
-                    Button(tr("Relevés (8 jours)", "Readings (8 days)")) { exportReadings() }
+            }
+            Section {
+                LabeledContent(tr("Exporter en CSV", "Export as CSV")) {
+                    HStack {
+                        Button(tr("Semaines", "Weeks")) { exportWeeks() }.disabled(weeks.isEmpty)
+                        Button(tr("Relevés (8 jours)", "Readings (8 days)")) { exportReadings() }
+                    }
                 }
             }
         }
-        .formStyle(.grouped)
-        // Le formulaire défile : la fenêtre tient sur un petit écran (MacBook 13 pouces).
-        .frame(width: 440)
-        .frame(minHeight: 280, idealHeight: 660)
     }
 }
 

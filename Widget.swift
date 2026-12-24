@@ -294,10 +294,15 @@ struct CardView: View {
     /// Sans fond propre : dans le popover, c'est macOS qui dessine le verre.
     var bare = false
 
-    init(model: Model, refresh: @escaping () -> Void, hide: @escaping () -> Void, forcedLook: String? = nil, bare: Bool = false) {
+    /// Règle le problème affiché (connexion, installation de Claude Code).
+    var fix: (Problem) -> Void
+
+    init(model: Model, refresh: @escaping () -> Void, hide: @escaping () -> Void, fix: @escaping (Problem) -> Void = { _ in },
+         forcedLook: String? = nil, bare: Bool = false) {
         self.model = model
         self.refresh = refresh
         self.hide = hide
+        self.fix = fix
         self.forcedLook = forcedLook
         self.bare = bare
     }
@@ -330,6 +335,11 @@ struct CardView: View {
             if let message = model.message {
                 Text(message).font(.system(size: 13)).foregroundColor(theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
+                if let problem = model.problem {
+                    Button(fixLabel(problem)) { fix(problem) }
+                        .controlSize(.regular)
+                        .buttonStyle(.borderedProminent)
+                }
             }
             HStack(spacing: 14) {
                 if isStale(model.updated, now: model.now), let updated = model.updated {

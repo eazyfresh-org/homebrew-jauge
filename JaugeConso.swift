@@ -43,7 +43,21 @@ func isStale(_ updated: Date?, now: Date) -> Bool {
 
 enum Reading {
     case ok([Limit])
-    case fail(String)
+    case fail(String, Problem?)
+}
+
+/// Ce qui empêche la lecture, quand l'app sait proposer la solution.
+enum Problem {
+    case noCLI    // Claude Code n'est pas installé
+    case login    // pas connecté, ou connexion expirée
+    case noLimits // connecté avec une clé API : pas de limites d'abonnement
+}
+
+/// La sortie de Claude Code parle-t-elle d'une connexion absente ou expirée ?
+func looksLikeLoginProblem(_ text: String) -> Bool {
+    let low = text.lowercased()
+    return ["/login", "not logged in", "log in", "logged out", "oauth", "expired", "authentication", "invalid api key", "unauthorized"]
+        .contains { low.contains($0) }
 }
 
 /// Français si c'est la langue préférée du Mac, anglais sinon.
@@ -195,169 +209,6 @@ func pace(_ l: Limit, now: Date) -> Pace {
     return p
 }
 
-// MARK: - Lecture via Claude Code
-
-// Commandes locales : aucun appel de modèle, et l'app ne lit jamais le jeton de connexion.
-// JAUGE_CLAUDE : chemin trouvé lors d'une lecture précédente, pour éviter d'ouvrir un shell de connexion à chaque fois.
-let findClaude = #"""
-C="${JAUGE_CLAUDE:-}"
-[ -x "$C" ] || C=""
-if [ -z "$C" ]; then
-  for p in "$HOME/.local/bin/claude" /opt/homebrew/bin/claude /usr/local/bin/claude "$HOME/.claude/local/claude"; do
-    [ -x "$p" ] && C="$p" && break
-  done
-  [ -z "$C" ] && C=$(/bin/zsh -lic 'whence -p claude' </dev/null 2>/dev/null | tail -n 1)
-fi
-[ -x "$C" ] || { echo NOCLI; exit 0; }
-export PATH="$(dirname "$C"):/opt/homebrew/bin:/usr/local/bin:$PATH"
-cd "${TMPDIR:-/tmp}"
-
-"""#
-let accountCommand = findClaude + #"exec "$C" auth status"#
-let usageCommand = findClaude + #"""
-echo "CLAUDE=$C"
-exec "$C" -p "/usage" --output-format json --no-session-persistence --setting-sources user --strict-mcp-config --settings '{"disableAllHooks":true}'
-"""#
-
-/// Chemin de Claude Code trouvé par la dernière lecture.
-var claudePath: String?
-
-/// Lance une commande et rend sa sortie. Au-delà du délai, elle est arrêtée.
-func run(_ command: String, timeout seconds: Double) throws -> String {
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: "/bin/sh")
-    process.arguments = ["-c", command]
-    var env = ProcessInfo.processInfo.environment
-    if let path = claudePath { env["JAUGE_CLAUDE"] = path }
-    if !claudeConfigDir.isEmpty { env["CLAUDE_CONFIG_DIR"] = claudeConfigDir }
-    process.environment = env
-    let pipe = Pipe()
-    process.standardOutput = pipe
-    process.standardError = pipe
-    process.standardInput = FileHandle.nullDevice
-    try process.run()
-    let timeout = DispatchWorkItem { if process.isRunning { process.terminate() } }
-    DispatchQueue.global().asyncAfter(deadline: .now() + seconds, execute: timeout)
-    let data = pipe.fileHandleForReading.readDataToEndOfFile()
-    process.waitUntilExit()
-    timeout.cancel()
-    return String(decoding: data, as: UTF8.self)
-}
-
-/// Compte connecté à Claude Code : « e-mail · organisation ». Ne sert qu'à l'affichage dans le menu.
-func parseAccount(_ output: String) -> String? {
-    guard let start = output.firstIndex(of: "{"), let end = output.lastIndex(of: "}"), start < end,
-          let json = try? JSONSerialization.jsonObject(with: Data(output[start...end].utf8)) as? [String: Any],
-          json["loggedIn"] as? Bool == true else { return nil }
-    let email = (json["email"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-    var organization = (json["orgName"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-    // L'organisation d'un compte personnel répète l'e-mail : inutile de l'afficher.
-    if let e = email, let o = organization, o.contains(e) { organization = nil }
-    let parts = [email, organization].compactMap { $0 }
-    return parts.isEmpty ? nil : parts.joined(separator: " · ")
-}
-
-func fetchAccount() -> String? {
-    (try? run(accountCommand, timeout: 20)).flatMap(parseAccount)
-}
-
-func fetchUsage() -> Reading {
-    let output: String
-    do { output = try run(usageCommand, timeout: 60) } catch {
-        return .fail(tr("Lecture impossible : ", "Can't read usage: ") + error.localizedDescription)
-    }
-    if output.hasPrefix("NOCLI") {
-        return .fail(tr("Claude Code est introuvable sur ce Mac. Installe-le, connecte-toi avec /login, puis actualise.",
-                        "Claude Code isn't on this Mac. Install it, sign in with /login, then refresh."))
-    }
-    var lines = output.components(separatedBy: "\n")
-    if let first = lines.first, first.hasPrefix("CLAUDE=") {
-        let path = String(first.dropFirst(7))
-        claudePath = path.isEmpty ? nil : path
-        lines.removeFirst()
-    }
-    var text = lines.joined(separator: "\n")
-    for line in lines where line.hasPrefix("{") {
-        if let json = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
-           let result = json["result"] as? String { text = result }
-    }
-    let limits = parseUsage(text, now: Date())
-    if !limits.isEmpty { return .ok(limits) }
-    if text.contains("Estimated cost") {
-        return .fail(tr("Claude Code ne renvoie pas de limites. Vérifie dans un terminal que /login utilise ton abonnement et que /usage affiche des barres.",
-                        "Claude Code returned no limits. In a terminal, check that /login uses your subscription and that /usage shows bars."))
-    }
-    let detail = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    return .fail(tr("Lecture impossible : ", "Can't read usage: ") + (detail.isEmpty ? tr("aucune réponse de Claude Code", "no answer from Claude Code") : String(detail.prefix(160))))
-}
-
-// MARK: - Mises à jour
-
-let repository = "eazyfresh-org/homebrew-jauge"
-let updateCommand = "brew update && brew install eazyfresh-org/jauge/jauge-conso && jauge-conso"
-
-var appVersion: String {
-    Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-}
-
-/// "v1.10.0" est plus récent que "1.9". Tout ce qui n'est pas une version simple est refusé.
-func cleanVersion(_ tag: String) -> String? {
-    guard let g = groups(#"^v?(\d{1,4}(?:\.\d{1,4}){0,2})$"#, tag) else { return nil }
-    return g[1]
-}
-func isNewer(_ candidate: String, than current: String) -> Bool {
-    func parts(_ v: String) -> [Int] {
-        let p = v.components(separatedBy: ".").map { Int($0) ?? 0 }
-        return p + Array(repeating: 0, count: max(0, 3 - p.count))
-    }
-    return parts(current).lexicographicallyPrecedes(parts(candidate))
-}
-
-/// Lit la dernière version publiée sur GitHub. Aucune donnée de consommation n'est envoyée.
-func fetchLatestVersion(_ completion: @escaping @Sendable (String?) -> Void) {
-    guard let url = URL(string: "https://api.github.com/repos/\(repository)/releases/latest") else { return completion(nil) }
-    var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
-    request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-    URLSession.shared.dataTask(with: request) { data, response, _ in
-        guard (response as? HTTPURLResponse)?.statusCode == 200, let data = data,
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let tag = json["tag_name"] as? String else { return completion(nil) }
-        completion(cleanVersion(tag))
-    }.resume()
-}
-
-/// Installe la dernière version avec Homebrew. Rend nil si elle est prête, sinon la fin de la sortie.
-func installUpdate() -> String? {
-    let script = brewPath + #"""
-    "$BREW" update && "$BREW" install eazyfresh-org/jauge/jauge-conso && echo "INSTALLED $(jauge-conso --version)"
-    """#
-    let output: String
-    do { output = try run(script, timeout: 900) } catch { return error.localizedDescription }
-    let installed = output.components(separatedBy: "\n").last { $0.hasPrefix("INSTALLED ") }?.dropFirst(10)
-    if let version = installed.flatMap({ cleanVersion(String($0)) }), isNewer(version, than: appVersion) { return nil }
-    return String(output.trimmingCharacters(in: .whitespacesAndNewlines).suffix(300))
-}
-
-/// Remplace l'app ouverte par celle que Homebrew a installée. La commande ferme l'app.
-/// Le fork la détache : sinon elle s'arrêterait avec l'app, et pkill ignore les processus dont il descend.
-func relaunch() throws {
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: "/bin/sh")
-    process.arguments = ["-c", brewPath + "exec /usr/bin/perl -MPOSIX -e 'exit if fork; setsid(); exec @ARGV' jauge-conso"]
-    process.standardInput = FileHandle.nullDevice
-    process.standardOutput = FileHandle.nullDevice
-    process.standardError = FileHandle.nullDevice
-    try process.run()
-}
-
-private let brewPath = #"""
-BREW=""
-for p in /opt/homebrew/bin/brew /usr/local/bin/brew; do [ -x "$p" ] && BREW="$p" && break; done
-[ -n "$BREW" ] || { echo "Homebrew: not found"; exit 1; }
-export PATH="$(dirname "$BREW"):/usr/bin:/bin:/usr/sbin:/sbin" NONINTERACTIVE=1 HOMEBREW_NO_ENV_HINTS=1 HOMEBREW_NO_INSTALL_CLEANUP=1
-
-"""#
-
 // MARK: - Interface
 
 final class Model: ObservableObject {
@@ -366,6 +217,9 @@ final class Model: ObservableObject {
     @Published var message: String? = tr("Lecture de ta consommation…", "Reading your usage…")
     @Published var busy = false
     @Published var now = Date()
+    @Published var problem: Problem?
+    /// nil tant qu'on ne sait pas.
+    @Published var notificationsOK: Bool?
     /// Relevés de la semaine (tous modèles) : [date, pourcentage], pour la courbe du widget.
     @Published var history: [[Double]] = []
 
@@ -380,6 +234,16 @@ final class Model: ObservableObject {
 }
 
 final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
+    /// Appelé avec l'identifiant de la notification sur laquelle on a cliqué.
+    var onOpen: ((String) -> Void)?
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        let id = response.notification.request.identifier
+        DispatchQueue.main.async { [weak self] in self?.onOpen?(id) }
+        completionHandler()
+    }
+
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         completionHandler([.banner, .sound])
@@ -389,7 +253,7 @@ final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
 // MARK: - App
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
     private let model = Model()
     private let presenter = NotificationPresenter()
     private let store = UserDefaults.standard
@@ -410,6 +274,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var accountChecked: Date?
     private var updateTimer: Timer?
     private var trackedDir = ""
+    private var welcome: NSWindow?
+    private var snapWork: DispatchWorkItem?
+    private var loginWatch: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         store.register(defaults: ["floating": true, "alerts": true, "visible": true,
@@ -430,7 +297,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         host = HostView(rootView: CardView(model: model,
                                            refresh: { [weak self] in self?.refresh() },
-                                           hide: { [weak self] in self?.toggleWidget() }))
+                                           hide: { [weak self] in self?.toggleWidget() },
+                                           fix: { [weak self] p in self?.solve(p) }))
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 300, height: 300),
                         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.contentView = host
@@ -447,11 +315,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             panel.setFrameTopLeftPoint(NSPoint(x: area.maxX - 316, y: area.maxY - 16))
         }
         panel.setFrameAutosaveName("widget")
+        panel.delegate = self
+        rescueWidget()
+        NotificationCenter.default.addObserver(self, selector: #selector(rescueWidget),
+                                               name: NSApplication.didChangeScreenParametersNotification, object: nil)
         if store.bool(forKey: "visible") { panel.orderFrontRegardless() }
 
         let center = UNUserNotificationCenter.current()
         center.delegate = presenter
-        center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        presenter.onOpen = { [weak self] id in self?.notificationClicked(id) }
+        center.requestAuthorization(options: [.alert, .sound]) { [weak self] _, _ in
+            if let model = self?.model { checkNotifications(model) }
+        }
 
         // À chaque nouvelle version, l'app a été remplacée : on réinscrit l'ouverture au démarrage.
         if store.string(forKey: "lastRunVersion") != appVersion {
@@ -471,6 +346,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Utilisé par la CI pour vérifier que l'app sait se remplacer elle-même.
         if CommandLine.arguments.contains("--relaunch") { try? relaunch() }
         watchSleep()
+        // Premier lancement : la fenêtre d'accueil. Une installation qui a déjà des relevés n'en a pas besoin.
+        if !store.bool(forKey: "welcomed") {
+            if model.updated != nil { store.set(true, forKey: "welcomed") } else { showWelcome() }
+        }
     }
 
     /// Les réglages changent souvent par rafales (curseur d'opacité) : on les applique une fois par tour de boucle.
@@ -553,12 +432,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             model.limits = limits
             model.updated = Date()
             model.message = nil
+            model.problem = nil
             store.set(try? JSONEncoder().encode(limits), forKey: scopedKey("limits"))
             store.set(model.updated, forKey: scopedKey("updated"))
             record(limits)
             alert(limits)
-        case .fail(let text):
+        case .fail(let text, let problem):
             model.message = text
+            model.problem = problem
         }
         update()
     }
@@ -679,6 +560,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item.keyEquivalentModifierMask = [.command, .option]
         }
         add(tr("Réglages…", "Settings…"), #selector(openSettings), key: ",")
+        if model.problem != nil { add(tr("Vérifier l'installation…", "Check setup…"), #selector(showWelcome)) }
         menu.addItem(.separator())
         if updating {
             add(tr("Mise à jour en cours…", "Updating…"), nil)
@@ -718,15 +600,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         loginApplied = SMAppService.mainApp.status == .enabled
         store.set(loginApplied, forKey: "login")
         if settings == nil {
-            let hosting = NSHostingController(rootView: SettingsView())
-            hosting.sizingOptions = [.minSize]
-            let window = NSWindow(contentViewController: hosting)
-            window.title = tr("Réglages de Jauge Conso", "Jauge Conso Settings")
-            window.styleMask = [.titled, .closable, .resizable]
+            let window = NSWindow(contentViewController: settingsTabs { [weak self] in self?.showWelcome() })
+            window.styleMask = [.titled, .closable]
+            window.toolbarStyle = .preference
             window.isReleasedWhenClosed = false
-            // Toute la hauteur utile au plus, pour ne jamais passer sous le Dock ou hors de l'écran.
-            let room = (NSScreen.main?.visibleFrame.height ?? 800) - 40
-            window.setContentSize(NSSize(width: 440, height: min(660, room)))
             window.center()
             settings = window
         }
@@ -753,6 +630,7 @@ extension AppDelegate {
             model.limits = saved
             model.updated = store.object(forKey: scopedKey("updated")) as? Date
             model.message = nil
+            model.problem = nil
         }
         model.history = store.array(forKey: scopedKey("history")) as? [[Double]] ?? []
     }
@@ -808,9 +686,15 @@ extension AppDelegate {
             status.menu = nil
             return
         }
+        if popover?.isShown == true { popover?.performClose(nil) } else { showPopover() }
+    }
+
+    fileprivate func showPopover() {
+        guard let button = status.button else { return }
         if popover == nil {
             let card = CardView(model: model, refresh: { [weak self] in self?.refresh() },
-                                hide: { [weak self] in self?.popover?.performClose(nil) }, bare: true)
+                                hide: { [weak self] in self?.popover?.performClose(nil) },
+                                fix: { [weak self] p in self?.solve(p) }, bare: true)
             let hosting = NSHostingController(rootView: card)
             hosting.sizingOptions = [.preferredContentSize]
             let pop = NSPopover()
@@ -818,13 +702,85 @@ extension AppDelegate {
             pop.behavior = .transient
             popover = pop
         }
-        guard let pop = popover else { return }
-        if pop.isShown {
-            pop.performClose(nil)
+        popover?.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        popover?.contentViewController?.view.window?.makeKey()
+    }
+
+    /// Une alerte cliquée montre le widget ; une notification de mise à jour ouvre la fenêtre de mise à jour.
+    fileprivate func notificationClicked(_ id: String) {
+        if id.hasPrefix("update-") { showUpdate(); return }
+        if store.bool(forKey: "popover") {
+            showPopover()
+        } else if panel.isVisible {
+            panel.orderFrontRegardless()
         } else {
-            pop.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-            pop.contentViewController?.view.window?.makeKey()
+            toggleWidget()
         }
+    }
+
+    /// Règle un problème, puis relit la conso toutes les 15 secondes pendant 3 minutes, le temps de se connecter.
+    fileprivate func solve(_ p: Problem) {
+        fix(p)
+        loginWatch?.invalidate()
+        var tries = 0
+        loginWatch = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] timer in
+            DispatchQueue.main.async {
+                tries += 1
+                guard let self = self, self.model.problem != nil, tries <= 12 else { timer.invalidate(); return }
+                self.refresh()
+            }
+        }
+    }
+
+    @objc fileprivate func showWelcome() {
+        if welcome == nil {
+            let view = WelcomeView(model: model,
+                                   recheck: { [weak self] in
+                                       guard let self = self else { return }
+                                       checkNotifications(self.model)
+                                       self.refresh()
+                                   },
+                                   done: { [weak self] in
+                                       self?.store.set(true, forKey: "welcomed")
+                                       self?.welcome?.close()
+                                   })
+            let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+            window.title = "Jauge Conso"
+            window.styleMask = [.titled, .closable]
+            window.isReleasedWhenClosed = false
+            window.center()
+            welcome = window
+        }
+        checkNotifications(model)
+        NSApp.activate(ignoringOtherApps: true)
+        welcome?.makeKeyAndOrderFront(nil)
+    }
+
+    /// Ramène le widget sur un écran s'il n'en reste presque rien de visible, par exemple après avoir débranché un écran.
+    @objc fileprivate func rescueWidget() {
+        let areas = NSScreen.screens.map { $0.visibleFrame }
+        guard screenArea(for: panel.frame, among: areas) == nil, let main = NSScreen.main?.visibleFrame else { return }
+        panel.setFrameTopLeftPoint(NSPoint(x: main.maxX - panel.frame.width - 16, y: main.maxY - 16))
+    }
+
+    /// Aimante le widget aux bords quand on le lâche près d'eux.
+    func windowDidMove(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === panel else { return }
+        snapWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.snapWidget() }
+        snapWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+    }
+
+    private func snapWidget() {
+        // Encore en train de glisser : on attend qu'il soit lâché.
+        if NSEvent.pressedMouseButtons != 0 {
+            windowDidMove(Notification(name: NSWindow.didMoveNotification, object: panel))
+            return
+        }
+        guard let area = screenArea(for: panel.frame, among: NSScreen.screens.map { $0.visibleFrame }) else { return rescueWidget() }
+        let target = snapped(panel.frame, in: area)
+        if target.origin != panel.frame.origin { panel.setFrame(target, display: true, animate: true) }
     }
 
     /// Prévient quand une limite qui avait déclenché une alerte repart de zéro, dans la demi-heure qui suit.
