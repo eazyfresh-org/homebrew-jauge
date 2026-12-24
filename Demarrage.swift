@@ -84,9 +84,11 @@ func selfTest() -> Bool {
     let place = near.origin == NSPoint(x: 1128, y: 643) && snapped(far, in: screen) == far
         && screenArea(for: NSRect(x: 3000, y: 300, width: 300, height: 220), among: [screen]) == nil
         && screenArea(for: far, among: [screen]) == screen
+        && hexString(hexColor("#CC6644") ?? .black) == "#CC6644" && hexColor("vert") == nil
+        && menuColor("auto", custom: "") == nil && menuColor("perso", custom: "#00FF00") != nil
         && looksLikeLoginProblem("Invalid API key · Please run /login") && !looksLikeLoginProblem("Current session: 3% used")
     if !place {
-        print("Échec du test : aimantation du widget ou détection de la connexion")
+        print("Échec du test : aimantation du widget, couleurs de l'icône ou détection de la connexion")
         return false
     }
     let versions = isNewer("1.10.0", than: "1.9") && isNewer("1.1.0", than: "1.0") && !isNewer("1.1", than: "1.1.0")
