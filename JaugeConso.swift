@@ -350,6 +350,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if !store.bool(forKey: "welcomed") {
             if model.updated != nil { store.set(true, forKey: "welcomed") } else { showWelcome() }
         }
+        // Signal anonyme : demandé une fois, quelques secondes après le lancement, à qui a déjà passé l'accueil.
+        if store.bool(forKey: "welcomed") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { askForSignal() }
+        }
     }
 
     /// Les réglages changent souvent par rafales (curseur d'opacité) : on les applique une fois par tour de boucle.
@@ -410,6 +414,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     @objc private func refresh() {
         checkForUpdate()
+        sendDailySignal()
         guard !model.busy else { return }
         model.busy = true
         // Le compte change rarement : une lecture par heure suffit.
@@ -754,8 +759,13 @@ extension AppDelegate {
                                        self.refresh()
                                    },
                                    done: { [weak self] in
-                                       self?.store.set(true, forKey: "welcomed")
-                                       self?.welcome?.close()
+                                       guard let self = self else { return }
+                                       self.store.set(true, forKey: "welcomed")
+                                       if signalAvailable {
+                                           setSignal(self.store.bool(forKey: "signal"), store: self.store)
+                                           sendDailySignal(store: self.store)
+                                       }
+                                       self.welcome?.close()
                                    })
             let window = NSWindow(contentViewController: NSHostingController(rootView: view))
             window.title = "Jauge Conso"

@@ -3,6 +3,14 @@
 Les numéros suivent [SemVer](https://semver.org/lang/fr/). Chaque version est décrite en français, puis en anglais.
 Version numbers follow [SemVer](https://semver.org/). Each version is described in French, then in English.
 
+## 1.12.0
+
+- **Signal anonyme, sur accord** : pour savoir combien de personnes utilisent la jauge, l'app peut envoyer une fois par jour un identifiant tiré au hasard et son numéro de version, rien d'autre. C'est désactivé par défaut : l'app te le demande une seule fois, et tu peux changer d'avis dans Réglages > Général (l'identifiant est alors effacé).
+
+*English*
+
+- **Anonymous signal, with consent**: to know how many people use the gauge, the app can send a random identifier and its version number once a day, nothing else. It's off by default: the app asks you once, and you can change your mind in Settings > General (the identifier is then deleted).
+
 ## 1.11.1
 
 - **Le widget ne se perd plus derrière les fenêtres** quand « Toujours au premier plan » est décoché : ⌥⌘J (ou « Afficher le widget » dans le menu) le ramène devant au lieu de le masquer, et le masque seulement s'il est déjà visible.

@@ -95,6 +95,8 @@ brew uninstall jauge-conso
 
 Toutes les 5 minutes (réglable), sauf écran verrouillé, l'app lance `claude -p "/usage"` et `claude auth status` sur ton Mac et lit le résultat. Elle ne lit pas ton jeton de connexion et n'envoie ni ta consommation ni ton compte ailleurs. Sa seule connexion directe est la vérification de version auprès de l'API GitHub.
 
+Si tu l'acceptes (c'est désactivé par défaut, et l'app te le demande une fois), la jauge envoie aussi un signal par jour à stats.ilyanalouani.com : un identifiant tiré au hasard et le numéro de version, rien d'autre. Ça sert à savoir combien de personnes l'utilisent. Le serveur ne garde ni ton adresse IP ni l'identifiant en clair. Tu peux l'arrêter dans Réglages > Général : l'identifiant est alors effacé.
+
 ## Participer
 
 Voir [CONTRIBUTING.md](CONTRIBUTING.md). Chaque fusion dans `main` publie la version en tête de `CHANGELOG.md` si elle n'existe pas encore. GitHub teste alors l'installation et crée la release, qui prévient les utilisateurs. Sans nouvelle section, rien n'est publié.

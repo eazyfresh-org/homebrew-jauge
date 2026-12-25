@@ -91,6 +91,8 @@ struct WelcomeView: View {
     @ObservedObject var model: Model
     var recheck: () -> Void
     var done: () -> Void
+    /// Signal anonyme, désactivé tant qu'on ne coche pas.
+    @AppStorage("signal") var signal = false
 
     private var cliOK: Bool? {
         if model.problem == .noCLI { return false }
@@ -125,6 +127,15 @@ struct WelcomeView: View {
             SetupRow(ok: model.notificationsOK, title: tr("Les notifications sont autorisées", "Notifications are allowed"),
                      detail: tr("Pour être prévenu avant la limite.", "To be warned before the limit."),
                      action: tr("Autoriser", "Allow")) { openNotificationSettings() }
+            if signalAvailable {
+                Toggle(isOn: $signal) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(tr("Envoyer un signal anonyme par jour", "Send an anonymous daily signal")).font(.system(size: 13, weight: .semibold))
+                        Text(signalExplanation()).font(.system(size: 12)).foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
             if let message = model.message, model.problem == nil, !model.busy {
                 Text(message).font(.system(size: 12)).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
             }

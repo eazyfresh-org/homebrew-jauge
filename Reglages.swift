@@ -58,9 +58,10 @@ struct GeneralTab: View {
     @AppStorage("refreshMinutes") private var minutes = 5
     @AppStorage("hotkey") private var hotkey = true
     @AppStorage("checkUpdates") private var checkUpdates = true
+    @AppStorage("signal") private var signal = false
 
     var body: some View {
-        SettingsTab(height: 290) {
+        SettingsTab(height: signalAvailable ? 420 : 290) {
             Section {
                 Picker(tr("Actualiser toutes les", "Refresh every"), selection: $minutes) {
                     ForEach([2, 5, 10, 15, 30], id: \.self) { m in Text("\(m) min").tag(m) }
@@ -72,6 +73,17 @@ struct GeneralTab: View {
             Section {
                 LabeledContent(tr("Claude Code et notifications", "Claude Code and notifications")) {
                     Button(tr("Vérifier l'installation…", "Check setup…"), action: checkSetup)
+                }
+            }
+            if signalAvailable {
+                Section {
+                    Toggle(tr("Envoyer un signal anonyme par jour", "Send an anonymous daily signal"),
+                           isOn: Binding(get: { signal }, set: { on in
+                               setSignal(on)
+                               sendDailySignal()
+                           }))
+                } footer: {
+                    Text(signalExplanation()).font(.caption).foregroundColor(.secondary)
                 }
             }
         }
