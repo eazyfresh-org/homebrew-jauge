@@ -3,6 +3,14 @@
 Les numéros suivent [SemVer](https://semver.org/lang/fr/). Chaque version est décrite en français, puis en anglais.
 Version numbers follow [SemVer](https://semver.org/). Each version is described in French, then in English.
 
+## 1.10.1
+
+- Homebrew télécharge maintenant Jauge Conso depuis une archive jointe à chaque release, au lieu de cloner le dépôt. L'installation est plus rapide, et le nombre de téléchargements devient visible. Rien ne change dans l'app, et aucune donnée n'est collectée.
+
+*English*
+
+- Homebrew now downloads Jauge Conso from an archive attached to each release, instead of cloning the repository. Installing is faster, and the download count becomes visible. Nothing changes in the app, and no data is collected.
+
 ## 1.10.0
 
 - **Couleur de l'icône au choix** dans Réglages > Barre des menus : automatique (noir ou blanc, comme la barre), bleu, vert, violet, rose, orange, jaune, ou n'importe quelle couleur avec le sélecteur de macOS. Elle s'applique aux trois styles d'icône, et les couleurs d'alerte passent toujours devant.

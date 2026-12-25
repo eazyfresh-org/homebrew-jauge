@@ -11,15 +11,14 @@ git merge-base --is-ancestor origin/main HEAD || { echo "Ta branche est en retar
 if git rev-parse -q --verify "refs/tags/v$V" >/dev/null; then echo "Le tag v$V existe déjà."; exit 1; fi
 grep -qxF "## $V" CHANGELOG.md || { echo "Ajoute une section « ## $V » dans CHANGELOG.md."; exit 1; }
 
-scripts/set-version.sh "$V"
-scripts/build.sh
+command -v gh >/dev/null || { echo "Installe GitHub CLI d'abord : brew install gh"; exit 1; }
 
-if [ -n "$(git status --porcelain)" ]; then
-  git add Info.plist Formula/jauge-conso.rb
-  git commit -m "Version $V"
-fi
+scripts/build.sh
+ARCHIVE=$(scripts/prepare-release.sh "$V")
 read -r -p "Publier v$V sur $(git remote get-url origin) ? [o/N] " OK
-[ "$OK" = o ] || { echo "Rien n'est publié."; exit 1; }
+[ "$OK" = o ] || { echo "Rien n'est publié. Pour annuler les commits : git reset --hard origin/main"; exit 1; }
 git tag -a "v$V" -m "Jauge Conso $V"
 git push --atomic origin main "v$V"
-echo "Envoyé. GitHub teste l'installation, puis crée la release."
+awk -v v="## $V" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > "${TMPDIR:-/tmp}/notes-$V.md"
+gh release create "v$V" "$ARCHIVE" --verify-tag --prerelease --title "Jauge Conso $V" --notes-file "${TMPDIR:-/tmp}/notes-$V.md"
+echo "Envoyé. GitHub teste l'installation, puis rend la release publique comme dernière version."
