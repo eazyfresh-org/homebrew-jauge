@@ -494,7 +494,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let low = store.integer(forKey: "alertLow"), high = store.integer(forKey: "alertHigh")
         // Couleur choisie pour l'icône ; les couleurs d'alerte passent devant.
         let base = menuColor(store.string(forKey: "menuColor") ?? "auto", custom: store.string(forKey: "menuColorHex") ?? "")
-        let colors = items.map { (store.bool(forKey: "colorIcon") ? alertColor($0.pct, low: low, high: high) : nil) ?? base }
+        let progress = store.string(forKey: "menuColor") == "progression"
+        let colors = items.map { item -> NSColor? in
+            (store.bool(forKey: "colorIcon") ? alertColor(item.pct, low: low, high: high) : nil) ?? (progress ? progressColor(item.pct) : base)
+        }
         status.button?.title = ""
         if items.isEmpty {
             status.button?.image = NSImage(systemSymbolName: "gauge", accessibilityDescription: tr("Jauge de conso", "Usage gauge"))

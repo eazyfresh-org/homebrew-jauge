@@ -13,7 +13,8 @@ extension Color {
 
 /// Couleurs des barres proposées dans les réglages. Teinte claire sur le bleu nuit, plus soutenue sur le verre.
 func accentChoices() -> [(key: String, name: String)] {
-    [("bleu", tr("Bleu", "Blue")), ("orange", tr("Orange", "Orange")), ("vert", tr("Vert", "Green")), ("violet", tr("Violet", "Purple"))]
+    [("bleu", tr("Bleu", "Blue")), ("orange", tr("Orange", "Orange")), ("vert", tr("Vert", "Green")), ("violet", tr("Violet", "Purple")),
+     ("progression", tr("Progression (vert à rouge)", "Progress (green to red)"))]
 }
 func accentColor(_ key: String, glass: Bool) -> Color {
     switch key {
@@ -33,10 +34,12 @@ struct Theme {
     var soft: Color    // texte secondaire
     var track: Color   // partie vide des barres
     var fillInk: Color // texte sur la partie remplie
+    var progress: Bool // couleur de chaque barre selon sa conso
 
     init(look: String, accent key: String) {
         glass = look != "nuit"
         accent = accentColor(key, glass: glass)
+        progress = key == "progression"
         alert = glass ? Color(red: 0.88, green: 0.18, blue: 0.36) : .hot
         ink = glass ? .primary : .white
         soft = glass ? .secondary : .soft
@@ -181,11 +184,12 @@ struct LimitView: View {
     var alertAt: Int
     var chart: [(t: Date, pct: Double)]?
     var budget: (allowed: Double, used: Double)?
+    var dial = false
 
     var body: some View {
         let p = pace(limit, now: now)
         let alert = limit.pct >= Double(alertAt) || p.risk
-        let color = alert ? theme.alert : theme.accent
+        let color = theme.progress ? progressTint(limit.pct) : alert ? theme.alert : theme.accent
         if compact {
             HStack(spacing: 10) {
                 Text(limit.name).font(.system(size: 13, weight: .medium)).foregroundColor(theme.ink)
@@ -204,7 +208,18 @@ struct LimitView: View {
                     Text(limit.reset.map { tr("reste ", "") + remaining($0.timeIntervalSince(now)) + tr("", " left") } ?? tr("pas de fenêtre en cours", "no active window"))
                         .font(.system(size: 12)).foregroundColor(theme.soft)
                 }
-                UsageBar(pct: limit.pct, elapsed: p.elapsed, color: color, height: large ? 30 : 22, theme: theme)
+                if dial {
+                    HStack(alignment: .bottom, spacing: 14) {
+                        Dial(pct: limit.pct, size: large ? 104 : 80, theme: theme)
+                        Text(percent(limit.pct))
+                            .font(.system(size: large ? 28 : 22, weight: .semibold)).monospacedDigit()
+                            .foregroundColor(theme.progress ? theme.ink : color)
+                            .padding(.bottom, 2)
+                        Spacer(minLength: 0)
+                    }
+                } else {
+                    UsageBar(pct: limit.pct, elapsed: p.elapsed, color: color, height: large ? 30 : 22, theme: theme)
+                }
                 if let points = chart, let reset = limit.reset {
                     WeekChart(points: points, end: reset, color: color, theme: theme)
                 }
@@ -311,6 +326,7 @@ struct CardView: View {
     @AppStorage("look") private var look = "verre"
     @AppStorage("accent") private var accent = "bleu"
     @AppStorage("compact") private var compact = false
+    @AppStorage("dial") private var dial = false
     @AppStorage("showChart") private var showChart = true
     @AppStorage("showBudget") private var showBudget = true
     @AppStorage("alertLow") private var alertLow = 80
@@ -330,7 +346,8 @@ struct CardView: View {
             ForEach(limits, id: \.id) { l in
                 LimitView(limit: l, now: model.now, large: l.id == limits.first?.id, compact: compact, theme: theme, alertAt: alertLow,
                           chart: showChart && !compact && l.kind == "week" ? chartPoints(model.history, limit: l, now: model.now) : nil,
-                          budget: showBudget && !compact ? dailyBudget(l, history: model.history, now: model.now) : nil)
+                          budget: showBudget && !compact ? dailyBudget(l, history: model.history, now: model.now) : nil,
+                          dial: dial && !compact)
             }
             if let message = model.message {
                 Text(message).font(.system(size: 13)).foregroundColor(theme.ink)
@@ -374,4 +391,58 @@ struct CardView: View {
 /// Les boutons réagissent au premier clic, même quand une autre app est active.
 final class HostView: NSHostingView<CardView> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+/// Couleur de progression d'une jauge, pour le widget.
+func progressTint(_ pct: Double) -> Color {
+    let c = progressSteps[progressStep(pct)]
+    return Color(.sRGB, red: Double(c.r), green: Double(c.g), blue: Double(c.b))
+}
+
+/// Cadran à aiguille : cinq zones du vert au rouge, et l'aiguille sur la conso.
+struct Dial: View {
+    var pct: Double
+    var size: CGFloat
+    var theme: Theme
+
+    /// Point du demi-cercle : 0 à gauche, 1 à droite, en passant par le haut.
+    private func spot(_ f: Double, _ r: CGFloat, _ c: CGPoint) -> CGPoint {
+        let a = Double.pi * (1 + f)
+        return CGPoint(x: c.x + r * CGFloat(cos(a)), y: c.y + r * CGFloat(sin(a)))
+    }
+
+    var body: some View {
+        let ring = size * 0.16
+        let r = size / 2 - ring / 2
+        let c = CGPoint(x: size / 2, y: size / 2)
+        let f = min(100, max(0, pct)) / 100
+        ZStack {
+            ForEach(0..<5, id: \.self) { i in
+                Path { p in
+                    let from = Double(i) / 5 + 0.006, to = Double(i + 1) / 5 - 0.006
+                    p.move(to: spot(from, r, c))
+                    for k in 1...12 { p.addLine(to: spot(from + (to - from) * Double(k) / 12, r, c)) }
+                }
+                .stroke(progressTint(Double(i) * 20 + 1).opacity(progressStep(pct) >= i ? 1 : 0.35),
+                        style: StrokeStyle(lineWidth: ring, lineCap: .butt))
+            }
+            Path { p in
+                let tip = spot(f, r * 0.95, c)
+                let side = size * 0.035
+                let a = Double.pi * (1 + f) + .pi / 2
+                let dx = side * CGFloat(cos(a)), dy = side * CGFloat(sin(a))
+                p.move(to: CGPoint(x: c.x + dx, y: c.y + dy))
+                p.addLine(to: tip)
+                p.addLine(to: CGPoint(x: c.x - dx, y: c.y - dy))
+                p.closeSubpath()
+            }
+            .fill(theme.ink)
+            Circle().fill(theme.ink).frame(width: size * 0.12, height: size * 0.12).position(c)
+            Circle().fill(theme.track).frame(width: size * 0.05, height: size * 0.05).position(c)
+        }
+        .frame(width: size, height: size * 0.6, alignment: .top)
+        .clipped()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(percent(pct))
+    }
 }

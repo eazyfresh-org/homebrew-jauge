@@ -3,6 +3,16 @@
 Les numéros suivent [SemVer](https://semver.org/lang/fr/). Chaque version est décrite en français, puis en anglais.
 Version numbers follow [SemVer](https://semver.org/). Each version is described in French, then in English.
 
+## 1.11.0
+
+- **Couleurs de progression** : chaque jauge passe du vert au rouge selon ta conso (0-20 % vert, puis vert clair, jaune, orange, et rouge au-delà de 80 %). À choisir dans Réglages > Barre des menus > Couleur pour l'icône, et dans Réglages > Widget > Couleur des barres pour le widget.
+- **Cadrans à aiguille** dans le widget, au lieu des barres : Réglages > Widget > « Cadrans à aiguille au lieu des barres ».
+
+*English*
+
+- **Progress colors**: each gauge goes from green to red with your usage (0-20% green, then light green, yellow, orange, and red above 80%). Pick it in Settings > Menu bar > Color for the icon, and in Settings > Widget > Bar color for the widget.
+- **Needle dials** in the widget instead of bars: Settings > Widget > "Needle dials instead of bars".
+
 ## 1.10.1
 
 - Homebrew télécharge maintenant Jauge Conso depuis une archive jointe à chaque release, au lieu de cloner le dépôt. L'installation est plus rapide, et le nombre de téléchargements devient visible. Rien ne change dans l'app, et aucune donnée n'est collectée.
