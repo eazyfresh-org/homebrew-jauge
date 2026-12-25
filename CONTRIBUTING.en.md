@@ -20,7 +20,3 @@
 - The app must never read a sign-in token or send usage anywhere. The only thing allowed out is the daily signal in `Statistiques.swift`, with consent, carrying a random identifier and the version: don't add anything to it.
 
 A PR is merged when the `build` check is green and it is approved.
-
-## The website
-
-The presentation website [jauge.ilyanalouani.com](https://jauge.ilyanalouani.com/en/) lives in `site/`: plain HTML and CSS, a French page (`site/public/index.html`) and an English one (`site/public/en/index.html`), to keep in sync. To preview it locally: `cd site && npm ci && npm run dev`. Every merge into `main` that touches `site/` redeploys it (`site.yml` workflow), without publishing an app version. The `site/` folder isn't in the archive Homebrew downloads.

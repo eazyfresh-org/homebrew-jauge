@@ -20,7 +20,3 @@
 - L'app ne doit jamais lire de jeton de connexion ni envoyer la consommation ailleurs. Le seul envoi permis est le signal quotidien de `Statistiques.swift`, sur accord, avec un identifiant au hasard et la version : n'y ajoute rien.
 
 Une PR est fusionnée quand le contrôle `build` est vert et qu'elle est approuvée.
-
-## Le site
-
-Le site de présentation [jauge.ilyanalouani.com](https://jauge.ilyanalouani.com) est dans `site/` : du HTML et du CSS sans framework, une page française (`site/public/index.html`) et une anglaise (`site/public/en/index.html`), à garder en phase. Pour le voir en local : `cd site && npm ci && npm run dev`. Chaque fusion dans `main` qui touche `site/` le redéploie (workflow `site.yml`), sans publier de version de l'app. Le dossier `site/` n'est pas dans l'archive téléchargée par Homebrew.
