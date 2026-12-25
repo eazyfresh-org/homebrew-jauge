@@ -24,7 +24,7 @@ Au premier lancement, une fenêtre vérifie que tout est prêt et propose la sol
 Menu de la jauge, puis « Réglages… » (Cmd + ,), rangés en onglets :
 
 - **Apparence du widget** : Liquid Glass sur macOS 26, verre dépoli sur les versions d'avant (les deux suivent le mode clair ou sombre), ou le bleu nuit d'origine.
-- **Couleur des barres**, **affichage compact**, **courbe de la semaine** et **opacité**.
+- **Couleur des barres** (dont une progression du vert au rouge), **cadrans à aiguille**, **affichage compact**, **courbe de la semaine** et **opacité**.
 - **Jauges affichées** dans le widget et dans la barre des menus, style et couleur de l'icône.
 - **Seuils d'alerte** (80 % et 95 % par défaut) et **fréquence d'actualisation**.
 - **Raccourci ⌥⌘J** pour afficher ou masquer le widget de n'importe où.

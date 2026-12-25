@@ -123,7 +123,8 @@ func coloredIcon(_ template: NSImage, slot: CGFloat, colors: [NSColor?]) -> NSIm
 func menuColorChoices() -> [(key: String, name: String)] {
     [("auto", tr("Automatique", "Automatic")), ("bleu", tr("Bleu", "Blue")), ("vert", tr("Vert", "Green")),
      ("violet", tr("Violet", "Purple")), ("rose", tr("Rose", "Pink")), ("orange", tr("Orange", "Orange")),
-     ("jaune", tr("Jaune", "Yellow")), ("perso", tr("Personnalisée", "Custom"))]
+     ("jaune", tr("Jaune", "Yellow")), ("progression", tr("Progression (vert à rouge)", "Progress (green to red)")),
+     ("perso", tr("Personnalisée", "Custom"))]
 }
 
 /// Couleur choisie pour l'icône, ou rien pour suivre la barre des menus.
@@ -154,4 +155,18 @@ func hexString(_ color: NSColor) -> String {
     let c = color.usingColorSpace(.sRGB) ?? .systemBlue
     func byte(_ v: CGFloat) -> Int { Int((min(1, max(0, v)) * 255).rounded()) }
     return String(format: "#%02X%02X%02X", byte(c.redComponent), byte(c.greenComponent), byte(c.blueComponent))
+}
+
+/// Cinq paliers de progression, du vert au rouge : 0-20, 20-40, 40-60, 60-80 et 80-100 %.
+let progressSteps: [(r: CGFloat, g: CGFloat, b: CGFloat)] = [
+    (0.42, 0.68, 0.22), (0.72, 0.82, 0.20), (0.95, 0.74, 0.18), (0.93, 0.47, 0.18), (0.85, 0.22, 0.18)
+]
+
+/// Palier de progression d'un pourcentage, de 0 à 4.
+func progressStep(_ pct: Double) -> Int { min(4, max(0, Int(pct / 20))) }
+
+/// Couleur de progression d'une jauge selon sa conso.
+func progressColor(_ pct: Double) -> NSColor {
+    let c = progressSteps[progressStep(pct)]
+    return NSColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: 1)
 }

@@ -82,6 +82,7 @@ struct WidgetTab: View {
     @AppStorage("look") private var look = "verre"
     @AppStorage("accent") private var accent = "bleu"
     @AppStorage("compact") private var compact = false
+    @AppStorage("dial") private var dial = false
     @AppStorage("showChart") private var showChart = true
     @AppStorage("showBudget") private var showBudget = true
     @AppStorage("opacity") private var opacity = 1.0
@@ -91,7 +92,7 @@ struct WidgetTab: View {
     @AppStorage("widgetModel") private var widgetModel = true
 
     var body: some View {
-        SettingsTab(height: 560) {
+        SettingsTab(height: 590) {
             Section {
                 Picker(tr("Apparence", "Appearance"), selection: $look) {
                     Text(liquidGlass ? "Liquid Glass" : tr("Verre dépoli", "Frosted glass")).tag("verre")
@@ -105,6 +106,7 @@ struct WidgetTab: View {
             }
             Section {
                 Toggle(tr("Affichage compact", "Compact layout"), isOn: $compact)
+                Toggle(tr("Cadrans à aiguille au lieu des barres", "Needle dials instead of bars"), isOn: $dial).disabled(compact)
                 Toggle(tr("Courbe de la semaine", "This week's curve"), isOn: $showChart).disabled(compact)
                 Toggle(tr("Budget du jour", "Today's budget"), isOn: $showBudget).disabled(compact)
             }

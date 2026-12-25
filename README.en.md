@@ -24,7 +24,7 @@ On first launch, a window checks that everything is ready and offers a fix for e
 Open the gauge menu, then "Settings…" (Cmd + ,), organized in tabs:
 
 - **Widget appearance**: Liquid Glass on macOS 26, frosted glass on earlier versions (both follow light or dark mode), or the original night blue.
-- **Bar color**, **compact layout**, **this week's curve** and **opacity**.
+- **Bar color** (including a green-to-red progress), **needle dials**, **compact layout**, **this week's curve** and **opacity**.
 - **Which gauges** show in the widget and in the menu bar, and the icon style and color.
 - **Alert thresholds** (80% and 95% by default) and **refresh interval**.
 - **⌥⌘J shortcut** to show or hide the widget from anywhere.
