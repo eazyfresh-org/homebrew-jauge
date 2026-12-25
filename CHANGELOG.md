@@ -11,6 +11,16 @@ Version numbers follow [SemVer](https://semver.org/). Each version is described 
 
 - **Anonymous signal, with consent**: to know how many people use the gauge, the app can send a random identifier and its version number once a day, nothing else. It's off by default: the app asks you once, and you can change your mind in Settings > General (the identifier is then deleted).
 
+## 1.11.1
+
+- **Le widget ne se perd plus derrière les fenêtres** quand « Toujours au premier plan » est décoché : ⌥⌘J (ou « Afficher le widget » dans le menu) le ramène devant au lieu de le masquer, et le masque seulement s'il est déjà visible.
+- Nouvelle option **« Retrouver le widget avec ⌘Tab »** dans Réglages > Widget : la jauge apparaît dans ⌘Tab et le Dock, et y passer ramène le widget devant.
+
+*English*
+
+- **The widget no longer gets lost behind windows** when "Always on top" is off: ⌥⌘J (or "Show widget" in the menu) brings it back to the front instead of hiding it, and only hides it when it's already visible.
+- New **"Find the widget with ⌘Tab"** option in Settings > Widget: the gauge shows in ⌘Tab and the Dock, and switching to it brings the widget to the front.
+
 ## 1.11.0
 
 - **Couleurs de progression** : chaque jauge passe du vert au rouge selon ta conso (0-20 % vert, puis vert clair, jaune, orange, et rouge au-delà de 80 %). À choisir dans Réglages > Barre des menus > Couleur pour l'icône, et dans Réglages > Widget > Couleur des barres pour le widget.

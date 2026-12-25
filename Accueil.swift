@@ -183,3 +183,23 @@ func screenArea(for frame: NSRect, among areas: [NSRect]) -> NSRect? {
     let seen = area.intersection(frame)
     return seen.width >= 80 && seen.height >= 40 ? area : nil
 }
+
+/// Le widget est-il caché par d'autres fenêtres ? Vrai s'il n'est plus visible du tout, ou si une fenêtre
+/// au-dessus de lui en recouvre plus d'un quart. Seules la position et la taille des fenêtres sont lues.
+func isCovered(_ window: NSWindow) -> Bool {
+    guard window.isVisible else { return false }
+    if !window.occlusionState.contains(.visible) { return true }
+    guard let list = CGWindowListCopyWindowInfo([.optionOnScreenAboveWindow, .excludeDesktopElements],
+                                                CGWindowID(window.windowNumber)) as? [[String: Any]] else { return false }
+    // Les fenêtres du système comptent depuis le haut de l'écran principal.
+    let top = NSScreen.screens.first?.frame.maxY ?? 0
+    let f = window.frame
+    let mine = CGRect(x: f.minX, y: top - f.maxY, width: f.width, height: f.height)
+    return list.contains { info in
+        guard (info[kCGWindowLayer as String] as? Int) == 0, (info[kCGWindowAlpha as String] as? Double ?? 1) > 0,
+              let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+              let rect = CGRect(dictionaryRepresentation: bounds) else { return false }
+        let overlap = rect.intersection(mine)
+        return !overlap.isNull && overlap.width * overlap.height > mine.width * mine.height / 4
+    }
+}
