@@ -1,0 +1,13 @@
+{
+  // Assets-only Worker: serves public/ (the presentation site of Jauge Conso), no Worker code.
+  "name": "jauge-conso",
+  "compatibility_date": "2026-12-25",
+  "assets": {
+    "directory": "./public",
+    "html_handling": "auto-trailing-slash"
+  },
+  // Served on jauge.ilyanalouani.com only: the custom domain is managed by Terraform
+  // (repo cloudflare, terraform/workers.tf), which declares the same values.
+  "workers_dev": false,
+  "preview_urls": false
+}

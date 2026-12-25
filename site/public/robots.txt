@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://jauge.ilyanalouani.com/sitemap.xml

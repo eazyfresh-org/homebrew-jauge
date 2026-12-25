@@ -5,7 +5,7 @@
 [![Licence MIT](https://img.shields.io/badge/licence-MIT-yellow?style=flat-square)](LICENSE)
 [![macOS 13+](https://img.shields.io/badge/macOS-13+-blue?style=flat-square)](#installer)
 
-[English](README.en.md)
+[English](README.en.md) · [Site : jauge.ilyanalouani.com](https://jauge.ilyanalouani.com)
 
 Ta consommation Claude dans la barre des menus du Mac : session de 5 h, limites hebdomadaires, projection et alertes avant la limite.
 

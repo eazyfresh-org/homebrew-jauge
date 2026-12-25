@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jauge Conso: your Claude usage in the Mac menu bar</title>
+<meta name="description" content="Free, open-source Mac app: your Claude usage (5-hour session, week, Opus) in the menu bar, with a projection and alerts before you hit the limit.">
+<link rel="canonical" href="https://jauge.ilyanalouani.com/en/">
+<link rel="alternate" hreflang="fr" href="https://jauge.ilyanalouani.com/">
+<link rel="alternate" hreflang="en" href="https://jauge.ilyanalouani.com/en/">
+<link rel="alternate" hreflang="x-default" href="https://jauge.ilyanalouani.com/">
+<meta name="theme-color" content="#0a2540">
+<link rel="icon" href="/icon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Jauge Conso">
+<meta property="og:title" content="Jauge Conso: your Claude usage in the Mac menu bar">
+<meta property="og:description" content="Free, open-source Mac app: your Claude usage (5-hour session, week, Opus) in the menu bar, with a projection and alerts before you hit the limit.">
+<meta property="og:url" content="https://jauge.ilyanalouani.com/en/">
+<meta property="og:image" content="https://jauge.ilyanalouani.com/og-en.jpg">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body data-copied="Copied" data-version-label="Version {v} · MIT license">
+<a class="skip" href="#contenu">Skip to content</a>
+<header class="top"><div class="wrap">
+  <a class="brand" href="/en/"><img src="/icon-32.png" srcset="/icon-512.png 4x" width="30" height="30" alt="">Jauge Conso</a>
+  <nav><a class="opt" href="#features">Features</a><a class="opt" href="#install">Install</a><a class="opt" href="#data">Data</a><a class="opt" href="#faq">FAQ</a><a class="lang" href="/" hreflang="fr" lang="fr">Français</a></nav>
+</div></header>
+<main id="contenu">
+<section class="hero"><div class="wrap">
+  <div>
+    <p class="eyebrow"><span class="dot"></span>Free, open-source Mac app</p>
+    <h1>Your Claude usage, <em>always in sight.</em></h1>
+    <p class="lede">Jauge Conso shows your 5-hour session and your weekly limits in the menu bar. It tells you how fast you're using them and warns you before you hit the limit.</p>
+    <div class="install"><code>brew install eazyfresh-org/jauge/jauge-conso</code><button class="copy" type="button" data-copy>Copy</button></div>
+    <p class="meta"><span>macOS 13 or later</span><span>For Claude Pro and Max plans, through Claude Code</span><span><a href="https://github.com/eazyfresh-org/homebrew-jauge">Code on GitHub</a></span><span><span data-version>MIT license</span></span></p>
+  </div>
+  <figure style="margin:0">
+    <div class="stage" role="img" aria-label="Preview: the menu bar with the 5h and 7d gauges, and the floating widget with the session, the week and the Opus limit.">
+      <div class="menubar" aria-hidden="true">
+        <span class="mini"><span>5h</span><span class="b" style="--p:42%"><i></i></span></span>
+        <span class="mini hot"><span>7d</span><span class="b" style="--p:78%"><i></i></span></span>
+        <span class="sys">Thu 18:24</span>
+      </div>
+      <div class="widget" aria-hidden="true">
+        <div class="lim"><div class="row"><span class="name">Session</span><span class="left">2 h 12 left</span></div>
+          <div class="bar big" style="--p:42%"><span class="fill"></span><span class="pct">42%</span><span class="pct on">42%</span></div>
+          <div class="tick" style="--t:56%"></div><div class="note">At this pace, 75% at the end</div></div>
+        <div class="lim"><div class="row"><span class="name">Week</span><span class="left">2 d 2 h left</span></div>
+          <div class="bar" style="--p:61%"><span class="fill"></span><span class="pct">61%</span><span class="pct on">61%</span></div>
+          <div class="tick" style="--t:70%"></div><div class="note">At this pace, 87% at the end</div></div>
+        <div class="lim"><div class="row"><span class="name">Week, Opus</span><span class="left">2 d 2 h left</span></div>
+          <div class="bar hot" style="--p:78%"><span class="fill"></span><span class="pct">78%</span><span class="pct on">78%</span></div>
+          <div class="tick" style="--t:70%"></div><div class="note warn">At this pace, limit around Sat 05:19</div></div>
+        <div class="wfoot"><span>Updated at 20:02</span><span>↻ &nbsp; —</span></div>
+      </div>
+    </div>
+    <figcaption class="stage-cap">Sample values. The triangle marks the time elapsed: if the bar goes past it, you're using faster than time goes by.</figcaption>
+  </figure>
+</div></section>
+
+<section id="features"><div class="wrap">
+  <h2>Everything you need to stop hitting the limit</h2>
+  <p class="intro">The gauge reads the same numbers as Claude Code's /usage command, and makes them readable at a glance.</p>
+  <div class="grid">
+<article class="card"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M3 12h12M3 18h7"/></svg></span><h3>In the menu bar</h3><p>Two mini bars, session and week, always visible. The icon turns orange then red at the alert thresholds, in the color you pick.</p></article>
+<article class="card"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M7 9h10M7 13h6"/></svg></span><h3>A floating widget</h3><p>Liquid Glass on macOS 26, frosted glass before, or the original night blue. Bars or needle dials, weekly curve, adjustable opacity.</p></article>
+<article class="card"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></span><h3>The projection</h3><p>"At this pace, 87% at the end": the gauge compares your usage with the time elapsed and tells you when you'll hit the limit if you go too fast.</p></article>
+<article class="card"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg></span><h3>Alerts at the right time</h3><p>At 80% and 95% by default, and when your limit resets. No alerts at night if you like.</p></article>
+<article class="card"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span><h3>Daily budget and history</h3><p>What you can still use today to end the week right at 100%, and the usage of your past weeks, exportable as CSV.</p></article>
+<article class="card"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg></span><h3>Several accounts</h3><p>A personal and a work account? The gauge finds your Claude Code folders and keeps each account's readings apart.</p></article>
+<article class="card"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="3"/><path d="M6 10h1M10 10h1M14 10h1M18 10h0M7 14h10"/></svg></span><h3><span class="kbd">⌥⌘J</span> shortcut</h3><p>Shows or hides the widget from anywhere. A click on the icon can also open it right below.</p></article>
+<article class="card"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/></svg></span><h3>Plugs into your tools</h3><p><span class="kbd">jauge-conso --json</span> for Raycast, SketchyBar or a script, and <span class="kbd">jauge-conso://</span> links for the Shortcuts app.</p></article>
+<article class="card"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/></svg></span><h3>Up to date without thinking</h3><p>A notification when a new version is out, and a one-click update from the menu. In English and French.</p></article>
+  </div>
+</div></section>
+
+<section id="install"><div class="wrap">
+  <h2>Install in a minute</h2>
+  <p class="intro">You need Homebrew, and Claude Code signed in to your plan.</p>
+  <div class="steps">
+<div class="step"><h3>Install Claude Code</h3><p>If it isn't already, install it and sign in with <span class="kbd">/login</span>. The gauge reads the signed-in account. <a href="https://code.claude.com/docs/en/setup">Setup guide ↗</a></p></div>
+<div class="step"><h3>Install the gauge</h3><p>In a terminal, with Homebrew:</p><pre class="cmd"><code>brew install eazyfresh-org/jauge/jauge-conso</code><button class="copy" type="button" data-copy>Copy</button></pre></div>
+<div class="step"><h3>Launch it</h3><p>It sits in the menu bar. On first launch, a window checks that everything is ready and offers a fix for each problem.</p><pre class="cmd"><code>jauge-conso</code><button class="copy" type="button" data-copy>Copy</button></pre></div>
+  </div>
+  <div class="split">
+    <div class="card"><h3>Update by hand</h3><pre class="cmd"><code>brew update &amp;&amp; brew install eazyfresh-org/jauge/jauge-conso &amp;&amp; jauge-conso</code><button class="copy" type="button" data-copy>Copy</button></pre></div>
+    <div class="card"><h3>Uninstall</h3><pre class="cmd"><code>jauge-conso --uninstall
+brew uninstall jauge-conso</code><button class="copy" type="button" data-copy>Copy</button></pre></div>
+  </div>
+</div></section>
+
+<section id="data"><div class="wrap">
+  <h2>Your data stays on your Mac</h2>
+  <p class="intro">The code is public: you can check every line. <a href="https://github.com/eazyfresh-org/homebrew-jauge">GitHub ↗</a></p>
+  <div class="data">
+    <div class="card"><ul><li><strong>What the gauge does.</strong> Every 5 minutes (adjustable), except when the screen is locked, it runs <span class="kbd">claude -p "/usage"</span> and <span class="kbd">claude auth status</span> on your Mac and reads the result.</li><li><strong>What it doesn't.</strong> It doesn't read your sign-in token and sends neither your usage nor your account anywhere.</li><li><strong>Its only connection.</strong> Once a day, it asks GitHub whether a new version exists. You can turn that off in the settings.</li></ul></div>
+    <div class="card"><ul><li><strong>An anonymous signal, only if you agree.</strong> It's off by default and the app asks you once. If you say yes, it sends one signal a day: a random identifier and the version number, nothing else.</li><li><strong>Why.</strong> To know how many people use the gauge. The server keeps neither your IP address nor the identifier in clear.</li><li><strong>Changing your mind.</strong> Settings > General: the signal stops and the identifier is deleted.</li></ul></div>
+  </div>
+</div></section>
+
+<section id="faq"><div class="wrap">
+  <h2>Frequently asked questions</h2>
+  <div style="margin-top:28px">
+<details><summary>Is it free?</summary><p>Yes, and open source under the MIT license. You only need a Claude plan (Pro or Max) used with Claude Code.</p></details>
+<details><summary>Does it work with an API key?</summary><p>No: an API key has no plan limits to show. The gauge follows the session and weekly limits of the plans.</p></details>
+<details><summary>The numbers aren't what I expect.</summary><p>The gauge reads the account signed in to Claude Code, which can differ from the one in the Claude app. The menu shows the tracked account. To switch: <span class="kbd">claude auth login</span>, then "Refresh".</p></details>
+<details><summary>The widget is gone.</summary><p>Click the 5h / 7d bars in the menu bar, then "Show widget", or press ⌥⌘J. If the notch hides the bars, open "Jauge Conso" with Spotlight.</p></details>
+<details><summary>macOS blocks the app.</summary><p>It isn't signed by an Apple developer. On a company Mac, a security tool may refuse it: check with the team that manages your computer.</p></details>
+<details><summary>Is this an Anthropic app?</summary><p>No. Jauge Conso is an unofficial tool, not affiliated with Anthropic. Claude is a trademark of Anthropic.</p></details>
+  </div>
+  <p style="margin-top:22px;color:var(--ink-soft)">Still stuck? <a href="https://github.com/eazyfresh-org/homebrew-jauge/issues/new/choose">Open an issue on GitHub</a>.</p>
+</div></section>
+</main>
+<footer><div class="wrap">
+  <p>Jauge Conso, an unofficial tool, not affiliated with Anthropic.</p>
+  <p><a href="https://github.com/eazyfresh-org/homebrew-jauge">GitHub</a> · <a href="https://github.com/eazyfresh-org/homebrew-jauge/releases">Releases</a> · <a href="https://github.com/eazyfresh-org/homebrew-jauge/blob/main/CHANGELOG.md">What's new</a> · <a href="https://ilyanalouani.com/en/">By Ilyan Alouani</a></p>
+</div></footer>
+</body>
+</html>

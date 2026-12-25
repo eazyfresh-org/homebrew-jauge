@@ -1,2 +1,5 @@
 # Fins de ligne LF partout : un script bash en CRLF casse sur macOS.
 * text=auto eol=lf
+
+# Le site de présentation ne fait pas partie de l'archive téléchargée par Homebrew.
+site/ export-ignore
