@@ -15,6 +15,7 @@
 - Edit the Homebrew formula in `packaging/jauge-conso.rb`, never in `Formula/`: that file is generated on release.
 - **Adding a section at the top of `CHANGELOG.md` (`## 1.4.0`) releases that version as soon as it's merged.** Without a new section, nothing is released.
 - Don't change the version number anywhere else: the release does it.
+- Each release attaches a source archive, which Homebrew downloads. Its counter gives the number of installs and updates per version: `gh api repos/eazyfresh-org/homebrew-jauge/releases --jq '.[] | "\(.tag_name) \(.assets[0].download_count // 0)"'`.
 - Homebrew builds with the Command Line Tools, without Xcode: don't use SwiftUI macros (`@State`, `@Observable`, `#Preview`). CI checks this.
 - The app must never read a sign-in token or send usage anywhere.
 

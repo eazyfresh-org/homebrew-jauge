@@ -51,7 +51,7 @@ jobs:
           tap="$(brew --repository)/Library/Taps/local/homebrew-test/Formula"
           mkdir -p "$tap"
           awk -v u="file://$RUNNER_TEMP/src.tar.gz" -v v="$version" -v s="$sha" \
-            '/^  url /{printf "  url \"%s\"\n  version \"%s\"\n  sha256 \"%s\"\n", u, v, s; next} {print}' \
+            '/^  url /{printf "  url \"%s\"\n  version \"%s\"\n  sha256 \"%s\"\n", u, v, s; next} /^  sha256 /{next} {print}' \
             packaging/jauge-conso.rb > "$tap/jauge-conso.rb"
           brew install local/test/jauge-conso
           brew test local/test/jauge-conso
@@ -103,6 +103,8 @@ jobs:
     timeout-minutes: 10
     environment: release
     concurrency: publish
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: # zizmor: ignore[artipacked] la clé doit rester disponible pour le push
@@ -110,18 +112,24 @@ jobs:
           # Seule cette clé peut pousser sur main et créer un tag. Voir scripts/setup-release.sh.
           ssh-key: ${{ secrets.RELEASE_KEY }}
       - name: Publier la nouvelle version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           version=$(scripts/next-version.sh)
           if [ -z "$version" ]; then
             echo "::notice::Aucune nouvelle version dans CHANGELOG.md : rien à publier."
             exit 0
           fi
-          scripts/set-version.sh "$version"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Version $version" -- Info.plist Formula/jauge-conso.rb
+          archive=$(scripts/prepare-release.sh "$version")
           git tag -a "v$version" -m "Jauge Conso $version"
           git push --atomic origin HEAD:main "v$version"
+          # L'archive jointe est ce que Homebrew télécharge : son compteur donne le nombre d'installations.
+          # Pré-version tant que le job « release » n'a pas testé l'installation.
+          awk -v v="## $version" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          gh release create "v$version" "$archive" --verify-tag --prerelease \
+            --title "Jauge Conso $version" --notes-file "$RUNNER_TEMP/notes.md"
           echo "::notice::Version $version envoyée."
 
   release:
@@ -137,14 +145,26 @@ jobs:
           persist-credentials: false
       - name: Vérifier que le tag correspond à la version
         run: scripts/check-version.sh "${GITHUB_REF_NAME#v}"
+      # Le job « publish » joint l'archive juste après avoir poussé le tag : on l'attend au besoin.
+      - name: Attendre l'archive de la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          for _ in $(seq 30); do
+            if gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' 2>/dev/null | grep -qxF "jauge-conso-$version.tar.gz"; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Pas d'archive jauge-conso-$version.tar.gz dans la release $GITHUB_REF_NAME."
+          exit 1
       - name: Installer comme un utilisateur
         run: |
           brew install eazyfresh-org/jauge/jauge-conso
           test "$(jauge-conso --version)" = "${GITHUB_REF_NAME#v}"
           brew test eazyfresh-org/jauge/jauge-conso
-      - name: Créer la release
+      - name: Rendre la release publique
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          awk -v v="## ${GITHUB_REF_NAME#v}" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Jauge Conso ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md"
+        run: gh release edit "$GITHUB_REF_NAME" --prerelease=false --latest

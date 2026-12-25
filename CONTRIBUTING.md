@@ -16,6 +16,7 @@
 - Modifie la formule Homebrew dans `packaging/jauge-conso.rb`, jamais dans `Formula/` : ce fichier est généré à la publication.
 - **Ajouter une section en tête de `CHANGELOG.md` (`## 1.4.0`) publie cette version dès la fusion.** Sans nouvelle section, rien n'est publié.
 - Ne change pas le numéro de version ailleurs : la publication s'en charge.
+- Chaque release joint une archive des sources, que Homebrew télécharge. Son compteur donne le nombre d'installations et de mises à jour par version : `gh api repos/eazyfresh-org/homebrew-jauge/releases --jq '.[] | "\(.tag_name) \(.assets[0].download_count // 0)"'`.
 - L'app ne doit jamais lire de jeton de connexion ni envoyer la consommation ailleurs.
 
 Une PR est fusionnée quand le contrôle `build` est vert et qu'elle est approuvée.
