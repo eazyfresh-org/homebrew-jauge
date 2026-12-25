@@ -118,3 +118,40 @@ func coloredIcon(_ template: NSImage, slot: CGFloat, colors: [NSColor?]) -> NSIm
         return true
     }
 }
+
+/// Couleurs proposées pour l'icône. « auto » garde la couleur du texte de la barre des menus.
+func menuColorChoices() -> [(key: String, name: String)] {
+    [("auto", tr("Automatique", "Automatic")), ("bleu", tr("Bleu", "Blue")), ("vert", tr("Vert", "Green")),
+     ("violet", tr("Violet", "Purple")), ("rose", tr("Rose", "Pink")), ("orange", tr("Orange", "Orange")),
+     ("jaune", tr("Jaune", "Yellow")), ("perso", tr("Personnalisée", "Custom"))]
+}
+
+/// Couleur choisie pour l'icône, ou rien pour suivre la barre des menus.
+/// Couleurs système : elles s'ajustent seules au thème clair ou sombre de la barre.
+func menuColor(_ key: String, custom: String) -> NSColor? {
+    switch key {
+    case "bleu": return .systemBlue
+    case "vert": return .systemGreen
+    case "violet": return .systemPurple
+    case "rose": return .systemPink
+    case "orange": return .systemOrange
+    case "jaune": return .systemYellow
+    case "perso": return hexColor(custom)
+    default: return nil
+    }
+}
+
+/// « #RRGGBB » vers une couleur, ou rien si le texte n'en est pas une.
+func hexColor(_ text: String) -> NSColor? {
+    let hex = text.hasPrefix("#") ? String(text.dropFirst()) : text
+    guard hex.count == 6, let value = UInt32(hex, radix: 16) else { return nil }
+    return NSColor(srgbRed: CGFloat(value >> 16 & 0xFF) / 255, green: CGFloat(value >> 8 & 0xFF) / 255,
+                   blue: CGFloat(value & 0xFF) / 255, alpha: 1)
+}
+
+/// Une couleur en « #RRGGBB ».
+func hexString(_ color: NSColor) -> String {
+    let c = color.usingColorSpace(.sRGB) ?? .systemBlue
+    func byte(_ v: CGFloat) -> Int { Int((min(1, max(0, v)) * 255).rounded()) }
+    return String(format: "#%02X%02X%02X", byte(c.redComponent), byte(c.greenComponent), byte(c.blueComponent))
+}

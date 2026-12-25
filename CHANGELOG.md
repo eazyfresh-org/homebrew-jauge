@@ -3,6 +3,14 @@
 Les numéros suivent [SemVer](https://semver.org/lang/fr/). Chaque version est décrite en français, puis en anglais.
 Version numbers follow [SemVer](https://semver.org/). Each version is described in French, then in English.
 
+## 1.10.0
+
+- **Couleur de l'icône au choix** dans Réglages > Barre des menus : automatique (noir ou blanc, comme la barre), bleu, vert, violet, rose, orange, jaune, ou n'importe quelle couleur avec le sélecteur de macOS. Elle s'applique aux trois styles d'icône, et les couleurs d'alerte passent toujours devant.
+
+*English*
+
+- **Pick the icon color** in Settings > Menu bar: automatic (black or white, like the bar), blue, green, purple, pink, orange, yellow, or any color with the macOS color picker. It works with all three icon styles, and alert colors still take over.
+
 ## 1.9.0
 
 - **Premier lancement guidé** : une fenêtre vérifie que Claude Code est installé, qu'il est connecté à ton abonnement et que les notifications sont autorisées, avec un bouton pour régler chaque point. Elle reste accessible depuis les Réglages (« Vérifier l'installation… ») et depuis le menu quand la lecture échoue.

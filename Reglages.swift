@@ -123,9 +123,17 @@ struct MenuBarTab: View {
     @AppStorage("menuWeek") private var menuWeek = true
     @AppStorage("colorIcon") private var colorIcon = false
     @AppStorage("popover") private var popover = false
+    @AppStorage("menuColor") private var menuColor = "auto"
+    @AppStorage("menuColorHex") private var menuColorHex = "#CC6644"
+
+    /// La couleur personnalisée, gardée en « #RRGGBB ».
+    private var custom: Binding<Color> {
+        Binding(get: { Color(nsColor: hexColor(menuColorHex) ?? .systemBlue) },
+                set: { menuColorHex = hexString(NSColor($0)) })
+    }
 
     var body: some View {
-        SettingsTab(height: 330) {
+        SettingsTab(height: menuColor == "perso" ? 410 : 380) {
             Section {
                 Picker(tr("Style de l'icône", "Icon style"), selection: $iconStyle) {
                     Text(tr("Jauges", "Gauges")).tag("jauges")
@@ -134,7 +142,17 @@ struct MenuBarTab: View {
                 }
                 Toggle(tr("Session de 5 h", "5-hour session"), isOn: $menuSession)
                 Toggle(tr("Semaine", "Week"), isOn: $menuWeek)
+                Picker(tr("Couleur", "Color"), selection: $menuColor) {
+                    ForEach(menuColorChoices(), id: \.key) { choice in Text(choice.name).tag(choice.key) }
+                }
+                if menuColor == "perso" {
+                    ColorPicker(tr("Couleur personnalisée", "Custom color"), selection: custom, supportsOpacity: false)
+                }
                 Toggle(tr("Jauges en orange puis en rouge aux seuils d'alerte", "Gauges turn orange then red at the alert thresholds"), isOn: $colorIcon)
+            } footer: {
+                Text(tr("« Automatique » suit la barre des menus, en noir ou en blanc. Les couleurs d'alerte passent devant la couleur choisie.",
+                        "\"Automatic\" follows the menu bar, in black or white. Alert colors take over the chosen color."))
+                    .font(.caption).foregroundColor(.secondary)
             }
             Section {
                 Toggle(tr("Un clic sur l'icône ouvre le widget juste en dessous", "Clicking the icon opens the widget right below"), isOn: $popover)
