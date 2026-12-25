@@ -87,12 +87,13 @@ struct WidgetTab: View {
     @AppStorage("showBudget") private var showBudget = true
     @AppStorage("opacity") private var opacity = 1.0
     @AppStorage("floating") private var floating = true
+    @AppStorage("dock") private var dock = false
     @AppStorage("widgetSession") private var widgetSession = true
     @AppStorage("widgetWeek") private var widgetWeek = true
     @AppStorage("widgetModel") private var widgetModel = true
 
     var body: some View {
-        SettingsTab(height: 590) {
+        SettingsTab(height: 650) {
             Section {
                 Picker(tr("Apparence", "Appearance"), selection: $look) {
                     Text(liquidGlass ? "Liquid Glass" : tr("Verre dépoli", "Frosted glass")).tag("verre")
@@ -103,6 +104,11 @@ struct WidgetTab: View {
                 }
                 Slider(value: $opacity, in: 0.3...1) { Text(tr("Opacité", "Opacity")) }
                 Toggle(tr("Toujours au premier plan", "Always on top"), isOn: $floating)
+                Toggle(tr("Retrouver le widget avec ⌘Tab", "Find the widget with ⌘Tab"), isOn: $dock)
+            } footer: {
+                Text(tr("L'icône de la jauge s'affiche alors dans le Dock. ⌥⌘J ramène aussi le widget devant quand une fenêtre le cache.",
+                        "The gauge icon then shows in the Dock. ⌥⌘J also brings the widget back when a window hides it."))
+                    .font(.caption).foregroundColor(.secondary)
             }
             Section {
                 Toggle(tr("Affichage compact", "Compact layout"), isOn: $compact)
