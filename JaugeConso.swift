@@ -376,6 +376,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             timer?.tolerance = Double(timerMinutes * 6)
         }
         if store.bool(forKey: "hotkey") { hotKey.register() } else { hotKey.unregister() }
+        let policy: NSApplication.ActivationPolicy = store.bool(forKey: "dock") ? .regular : .accessory
+        if NSApp.activationPolicy() != policy { NSApp.setActivationPolicy(policy) }
         let login = store.bool(forKey: "login")
         if login != loginApplied {
             loginApplied = login
@@ -395,10 +397,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         update()
     }
 
-    /// Rouvrir l'app depuis Spotlight ou le Finder réaffiche le widget.
+    /// Rouvrir l'app depuis Spotlight, le Finder ou le Dock réaffiche le widget, et le ramène devant s'il est caché.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !panel.isVisible { toggleWidget() }
+        if panel.isVisible { panel.orderFrontRegardless() } else { toggleWidget() }
         return true
+    }
+
+    /// Avec ⌘Tab (option « Dock ») : passer sur la jauge ramène le widget devant les autres fenêtres.
+    func applicationDidBecomeActive(_ notification: Notification) {
+        if store.bool(forKey: "dock"), panel.isVisible { panel.orderFrontRegardless() }
     }
 
     @objc private func refresh() {
@@ -596,7 +603,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private func applyLevel() { panel.level = store.bool(forKey: "floating") ? .floating : .normal }
 
     @objc private func toggleWidget() {
-        if panel.isVisible { panel.orderOut(nil) } else { panel.orderFrontRegardless() }
+        // Caché derrière une fenêtre, le widget revient devant au lieu de disparaître.
+        if panel.isVisible && !isCovered(panel) { panel.orderOut(nil) } else { panel.orderFrontRegardless() }
         store.set(panel.isVisible, forKey: "visible")
         update()
     }
