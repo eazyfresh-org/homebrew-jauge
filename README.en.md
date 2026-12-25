@@ -5,7 +5,7 @@
 [![License MIT](https://img.shields.io/badge/license-MIT-yellow?style=flat-square)](LICENSE)
 [![macOS 13+](https://img.shields.io/badge/macOS-13+-blue?style=flat-square)](#install)
 
-[Français](README.md)
+[Français](README.md) · [Website: jauge.ilyanalouani.com](https://jauge.ilyanalouani.com/en/)
 
 Your Claude usage in the Mac menu bar: 5-hour session, weekly limits, projection, and alerts before you hit the limit.
 
