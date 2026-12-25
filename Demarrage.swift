@@ -86,6 +86,10 @@ func selfTest() -> Bool {
         && screenArea(for: far, among: [screen]) == screen
         && hexString(hexColor("#CC6644") ?? .black) == "#CC6644" && hexColor("vert") == nil
         && progressStep(0) == 0 && progressStep(19.9) == 0 && progressStep(40) == 2 && progressStep(85) == 4 && progressStep(130) == 4
+        && signalDue(enabled: true, last: nil, now: Date()) && !signalDue(enabled: false, last: nil, now: Date())
+        && !signalDue(enabled: true, last: Date(), now: Date())
+        && signalDue(enabled: true, last: Date(timeIntervalSinceNow: -2 * 86400), now: Date())
+        && signalPayload(id: "x", version: "1").flatMap { String(data: $0, encoding: .utf8) } == #"{"id":"x","version":"1"}"#
         && menuColor("auto", custom: "") == nil && menuColor("perso", custom: "#00FF00") != nil
         && looksLikeLoginProblem("Invalid API key · Please run /login") && !looksLikeLoginProblem("Current session: 3% used")
     if !place {
