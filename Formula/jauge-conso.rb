@@ -1,7 +1,9 @@
 class JaugeConso < Formula
   desc "Menu bar gauge for Claude plan usage"
   homepage "https://github.com/eazyfresh-org/homebrew-jauge"
-  url "https://github.com/eazyfresh-org/homebrew-jauge.git", tag: "v1.10.0"
+  # Archive jointe à la release : GitHub compte ses téléchargements (onglet Releases).
+  url "https://github.com/eazyfresh-org/homebrew-jauge/releases/download/v1.10.1/jauge-conso-1.10.1.tar.gz"
+  sha256 "b39ade0504478b998c14643c9d337c66790a6bfcbf910b19704cc2981276e2d1"
   license "MIT"
 
   depends_on macos: :ventura
