@@ -41,9 +41,9 @@ func selfTest() -> Bool {
     }
     let kinds = parseUsage(sample, now: now).map { $0.kind } == ["session", "week", "model"]
         && alertStep(79, low: 80, high: 95) == 0 && alertStep(80, low: 80, high: 95) == 80
-        && alertStep(96, low: 70, high: 90) == 90
+        && alertStep(96, low: 70, high: 90) == 90 && energySelfTest(now: now)
     if !kinds {
-        print("Échec du test : types de jauges ou seuils d'alerte")
+        print("Échec du test : types de jauges, seuils d'alerte ou économie d'énergie")
         return false
     }
     var cal = Calendar.current

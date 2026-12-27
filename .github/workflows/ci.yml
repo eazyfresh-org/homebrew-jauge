@@ -28,6 +28,12 @@ jobs:
           else
             echo "::warning::Command Line Tools absents de cette machine : vérification sautée."
           fi
+      # L'app jointe aux releases est universelle (Mac Apple et Intel) : on vérifie qu'elle se compile.
+      - name: Compiler l'app universelle
+        run: |
+          ARCHS="arm64 x86_64" scripts/build.sh
+          lipo -archs "build/Jauge Conso.app/Contents/MacOS/JaugeConso" | grep -q x86_64
+          scripts/build.sh
       - name: SwiftLint
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
@@ -99,8 +105,9 @@ jobs:
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [build, lint]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Sur un Mac : l'archive de la release contient l'app compilée.
+    runs-on: macos-latest
+    timeout-minutes: 20
     environment: release
     concurrency: publish
     permissions:
@@ -122,7 +129,7 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          archive=$(scripts/prepare-release.sh "$version")
+          archive=$(PREBUILT=1 scripts/prepare-release.sh "$version")
           git tag -a "v$version" -m "Jauge Conso $version"
           git push --atomic origin HEAD:main "v$version"
           # L'archive jointe est ce que Homebrew télécharge : son compteur donne le nombre d'installations.

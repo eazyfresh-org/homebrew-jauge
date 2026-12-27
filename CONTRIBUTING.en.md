@@ -16,7 +16,7 @@
 - **Adding a section at the top of `CHANGELOG.md` (`## 1.4.0`) releases that version as soon as it's merged.** Without a new section, nothing is released.
 - Don't change the version number anywhere else: the release does it.
 - Each release attaches a source archive, which Homebrew downloads. Its counter gives the number of installs and updates per version: `gh api repos/eazyfresh-org/homebrew-jauge/releases --jq '.[] | "\(.tag_name) \(.assets[0].download_count // 0)"'`.
-- Homebrew builds with the Command Line Tools, without Xcode: don't use SwiftUI macros (`@State`, `@Observable`, `#Preview`). CI checks this.
+- Releases attach the app already built (universal, Apple silicon and Intel), but Homebrew still builds with the Command Line Tools, without Xcode, when it's missing: don't use SwiftUI macros (`@State`, `@Observable`, `#Preview`). CI checks this.
 - The app must never read a sign-in token or send usage anywhere. The only thing allowed out is the daily signal in `Statistiques.swift`, with consent, carrying a random identifier and the version: don't add anything to it.
 
 A PR is merged when the `build` check is green and it is approved.

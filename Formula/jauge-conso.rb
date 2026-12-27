@@ -9,8 +9,13 @@ class JaugeConso < Formula
   depends_on macos: :ventura
 
   def install
-    system "scripts/build.sh"
-    prefix.install "build/Jauge Conso.app"
+    # Les releases joignent l'app déjà compilée (universelle) : rien à compiler. Sans elle, on la compile.
+    if File.exist?("prebuilt/Jauge Conso.app")
+      prefix.install "prebuilt/Jauge Conso.app"
+    else
+      system "scripts/build.sh"
+      prefix.install "build/Jauge Conso.app"
+    end
 
     inreplace "jauge-conso.sh", "@APP@", "#{opt_prefix}/Jauge Conso.app"
     bin.install "jauge-conso.sh" => "jauge-conso"
