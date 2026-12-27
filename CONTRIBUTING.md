@@ -12,7 +12,7 @@
 **À savoir**
 
 - Chaque texte affiché existe en deux langues : `tr("français", "English")`.
-- Homebrew compile avec les Command Line Tools, sans Xcode : pas de macro SwiftUI (`@State`, `@Observable`, `#Preview`). La CI le vérifie.
+- Les releases joignent l'app déjà compilée (universelle, Mac Apple et Intel), mais Homebrew recompile encore avec les Command Line Tools, sans Xcode, quand elle manque : pas de macro SwiftUI (`@State`, `@Observable`, `#Preview`). La CI le vérifie.
 - Modifie la formule Homebrew dans `packaging/jauge-conso.rb`, jamais dans `Formula/` : ce fichier est généré à la publication.
 - **Ajouter une section en tête de `CHANGELOG.md` (`## 1.4.0`) publie cette version dès la fusion.** Sans nouvelle section, rien n'est publié.
 - Ne change pas le numéro de version ailleurs : la publication s'en charge.

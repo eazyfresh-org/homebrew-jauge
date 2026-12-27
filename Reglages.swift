@@ -59,9 +59,10 @@ struct GeneralTab: View {
     @AppStorage("hotkey") private var hotkey = true
     @AppStorage("checkUpdates") private var checkUpdates = true
     @AppStorage("signal") private var signal = false
+    @AppStorage("saveEnergy") private var saveEnergy = true
 
     var body: some View {
-        SettingsTab(height: signalAvailable ? 420 : 290) {
+        SettingsTab(height: signalAvailable ? 470 : 340) {
             Section {
                 Picker(tr("Actualiser toutes les", "Refresh every"), selection: $minutes) {
                     ForEach([2, 5, 10, 15, 30], id: \.self) { m in Text("\(m) min").tag(m) }
@@ -69,6 +70,13 @@ struct GeneralTab: View {
                 Toggle(tr("Afficher ou masquer le widget avec ⌥⌘J", "Show or hide the widget with ⌥⌘J"), isOn: $hotkey)
                 Toggle(tr("Ouvrir au démarrage du Mac", "Open at login"), isOn: $login)
                 Toggle(tr("Vérifier les mises à jour chaque jour", "Check for updates daily"), isOn: $checkUpdates)
+            }
+            Section {
+                Toggle(tr("Économiser l'énergie", "Save energy"), isOn: $saveEnergy)
+            } footer: {
+                Text(tr("Lectures deux fois plus espacées sur batterie, trois fois en mode Économie d'énergie, et encore deux fois quand tu n'utilises pas le Mac.",
+                        "Readings twice as far apart on battery, three times in Low Power Mode, and twice again when you're not using the Mac."))
+                    .font(.caption).foregroundColor(.secondary)
             }
             Section {
                 LabeledContent(tr("Claude Code et notifications", "Claude Code and notifications")) {

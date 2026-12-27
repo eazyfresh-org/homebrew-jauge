@@ -3,6 +3,16 @@
 Les numéros suivent [SemVer](https://semver.org/lang/fr/). Chaque version est décrite en français, puis en anglais.
 Version numbers follow [SemVer](https://semver.org/). Each version is described in French, then in English.
 
+## 1.13.0
+
+- **Économie d'énergie** : chaque lecture lance Claude Code, qui consomme un peu de batterie. La jauge lit maintenant deux fois moins souvent sur batterie, trois fois moins en mode Économie d'énergie, et encore deux fois moins quand tu n'utilises pas le Mac depuis 10 minutes. Dès que tu reviens, elle relit tout de suite. Option « Économiser l'énergie » dans Réglages > Général, activée par défaut.
+- **Mises à jour plus rapides** : chaque version contient l'app déjà compilée (pour les Mac Apple et Intel). Homebrew n'a plus rien à compiler, l'installation et les mises à jour prennent quelques secondes au lieu d'une minute environ.
+
+*English*
+
+- **Energy saving**: each reading starts Claude Code, which uses a bit of battery. The gauge now reads half as often on battery, a third as often in Low Power Mode, and half as often again when you haven't used the Mac for 10 minutes. As soon as you're back, it reads right away. "Save energy" option in Settings > General, on by default.
+- **Faster updates**: each version ships the app already built (for Apple silicon and Intel Macs). Homebrew has nothing to compile, so installing and updating take a few seconds instead of about a minute.
+
 ## 1.12.0
 
 - **Signal anonyme, sur accord** : pour savoir combien de personnes utilisent la jauge, l'app peut envoyer une fois par jour un identifiant tiré au hasard et son numéro de version, rien d'autre. C'est désactivé par défaut : l'app te le demande une seule fois, et tu peux changer d'avis dans Réglages > Général (l'identifiant est alors effacé).
