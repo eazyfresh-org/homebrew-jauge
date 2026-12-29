@@ -1,0 +1,7 @@
+{
+  "nom": "jauge-conso",
+  "description": "App Mac : conso Claude dans la barre des menus (Homebrew)",
+  "type": "app",
+  "statut": "actif",
+  "vault": "Projets/homebrew-jauge"
+}
